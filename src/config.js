@@ -80,8 +80,10 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
   if (requireToken && !token) {
     throw new ConfigError(
       'Thiếu DISCORD_TOKEN. Tạo bot tại https://discord.com/developers/applications → Bot → ' +
-        'Reset Token, rồi đặt biến môi trường DISCORD_TOKEN (máy local: file .env theo ' +
-        '.env.example; panel hosting như Botkeep: mục Environment/Secrets, KHÔNG upload .env).',
+        'Reset Token, rồi đặt DISCORD_TOKEN theo một trong hai cách: ' +
+        '(1) panel hosting: tab Startup → Environment Variables (hoặc mục Environment/Secrets) → ' +
+        'thêm DISCORD_TOKEN; (2) tab Files → tạo file .env ở thư mục gốc của bot với dòng ' +
+        'DISCORD_TOKEN=... (file .env KHÔNG được upload lên GitHub, đã nằm trong .gitignore).',
     );
   }
 

@@ -120,6 +120,38 @@ Nếu panel yêu cầu process phải mở cổng, bot tự mở endpoint `/` tr
 | **Files** | Xác nhận `package.json` nằm ngay thư mục gốc, không nằm trong thư mục con |
 | **Environment** | Xác nhận có `DISCORD_TOKEN` (và `GUILD_ID`) |
 
+
+## 4c. Panel Pterodactyl: đặt DISCORD_TOKEN ở đâu?
+
+Botkeep chạy trên nền Pterodactyl. Log `Exit code: 2` + thông báo *Thiếu DISCORD_TOKEN* nghĩa là
+**code đã chạy tốt**, chỉ thiếu biến môi trường. Hai cách đặt, chọn cách nào panel cho phép:
+
+**Cách 1 — biến môi trường của panel (ưu tiên)**
+
+Tab **Startup** → mục *Variables* / *Environment Variables* → điền `DISCORD_TOKEN`, `GUILD_ID` → Save → Start.
+Nếu egg của server không cho thêm biến tuỳ ý thì dùng cách 2.
+
+**Cách 2 — file `.env` trên server**
+
+Tab **Files** → vào thư mục gốc (nơi có `package.json`) → *New File* → tên `.env` → nội dung:
+
+```
+DISCORD_TOKEN=token_cua_bot
+GUILD_ID=123456789012345678
+```
+
+File này **không** đẩy lên GitHub (đã có trong `.gitignore`), nên an toàn.
+Bot đọc `.env` ở thư mục đang chạy **và** ở thư mục gốc project, nên chạy từ đâu cũng được.
+
+Sau khi lưu: bấm **Restart**. Nếu panel báo *Aborting automatic restart, last crash occurred less than 60 seconds ago* —
+đó chỉ là chống crash-loop, đợi ~60 giây rồi bấm Start lại.
+
+**Kiểm tra nhanh trong Console:**
+
+```
+node scripts/doctor.mjs --login
+```
+
 ## 5. Sự cố thường gặp trên panel
 
 | Hiện tượng | Nguyên nhân / cách xử lý |

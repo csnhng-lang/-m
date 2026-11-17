@@ -8,7 +8,7 @@
 
 import process from 'node:process';
 import { createServer } from 'node:http';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ActivityType, Client, Events, GatewayIntentBits, MessageType } from 'discord.js';
@@ -273,7 +273,9 @@ export function startHealthServer(logger) {
 // Khởi động
 // --------------------------------------------------------------------------- //
 export async function main() {
+  // Đọc .env ở thư mục đang chạy, rồi tới thư mục gốc của bot (trường hợp panel chạy từ cwd khác).
   loadDotenv();
+  loadDotenv(join(PROJECT_ROOT, '.env'));
   const step = (index, total, message) => console.log(`${new Date().toTimeString().slice(0, 8)} | STEP    | accountbot | [${index}/${total}] ${message}`);
 
   step(1, 5, 'đọc cấu hình từ biến môi trường');
@@ -354,6 +356,8 @@ export async function main() {
   await new Promise(() => {});
   return 0;
 }
+
+const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const isDirectRun =
   Boolean(process.argv[1]) && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
