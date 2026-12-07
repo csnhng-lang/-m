@@ -146,6 +146,16 @@ Bot đọc `.env` ở thư mục đang chạy **và** ở thư mục gốc proje
 Sau khi lưu: bấm **Restart**. Nếu panel báo *Aborting automatic restart, last crash occurred less than 60 seconds ago* —
 đó chỉ là chống crash-loop, đợi ~60 giây rồi bấm Start lại.
 
+**Nếu vẫn `Exit code: 2` sau khi tạo `.env`**, kiểm tra 4 điểm:
+
+1. File phải tên đúng `.env` (không phải `.env.txt`, `env`, `dotenv`)
+2. Nằm **cùng thư mục** với `package.json`
+3. Dòng phải là `DISCORD_TOKEN=abc.def.ghi` — không dấu cách quanh `=`, không ngoặc kép
+4. Tab Files có thể ẩn file bắt đầu bằng dấu chấm → bật "Show hidden files" để thấy nó
+
+Bot chấp nhận cả ba tên biến: `DISCORD_TOKEN`, `BOT_TOKEN`, `TOKEN` (dùng tên nào cũng được).
+Nếu đặt sai tên, log sẽ in *"Phát hiện biến gần giống: …"* để biết ngay.
+
 **Kiểm tra nhanh trong Console:**
 
 ```

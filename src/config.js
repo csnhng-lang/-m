@@ -75,15 +75,33 @@ function getFloat(env, key, fallback, { minimum = 0 } = {}) {
 }
 
 /** Dựng cấu hình đã validate từ biến môi trường. */
+export const TOKEN_KEYS = ['DISCORD_TOKEN', 'BOT_TOKEN', 'TOKEN'];
+
+/** Tìm token trong các tên biến thường gặp (panel mỗi nơi đặt một kiểu). */
+function pickToken(env) {
+  for (const key of TOKEN_KEYS) {
+    const value = String(env[key] ?? '').trim();
+    if (value) return { token: value, key };
+  }
+  return { token: '', key: null };
+}
+
 export function fromEnv(env = process.env, { requireToken = true } = {}) {
-  const token = String(env.DISCORD_TOKEN ?? '').trim();
+  const { token, key: tokenKey } = pickToken(env);
   if (requireToken && !token) {
+    // Gợi ý khi đặt sai tên biến (ví dụ DISCORD TOKEN, DISCORD_TOKEN_1…).
+    const similar = Object.keys(env).filter(
+      (key) => /token/i.test(key) && !TOKEN_KEYS.includes(key) && String(env[key] ?? '').trim(),
+    );
+    const hint = similar.length ? ` Phát hiện biến gần giống: ${similar.join(', ')} — kiểm tra lại tên biến.` : '';
+    void hint;
     throw new ConfigError(
       'Thiếu DISCORD_TOKEN. Tạo bot tại https://discord.com/developers/applications → Bot → ' +
         'Reset Token, rồi đặt DISCORD_TOKEN theo một trong hai cách: ' +
         '(1) panel hosting: tab Startup → Environment Variables (hoặc mục Environment/Secrets) → ' +
         'thêm DISCORD_TOKEN; (2) tab Files → tạo file .env ở thư mục gốc của bot với dòng ' +
-        'DISCORD_TOKEN=... (file .env KHÔNG được upload lên GitHub, đã nằm trong .gitignore).',
+        'DISCORD_TOKEN=... (file .env KHÔNG được upload lên GitHub, đã nằm trong .gitignore).' +
+        hint,
     );
   }
 
@@ -105,6 +123,7 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
   }
 
   return Object.freeze({
+    tokenSource: tokenKey,
     token,
     guildId: getInt(env, 'GUILD_ID', null),
     mentionTrigger,
@@ -138,6 +157,7 @@ export function redactConfig(config) {
     dataPath: config.dataPath,
     logLevel: config.logLevel,
     presenceIntent: config.presenceIntent,
+    tokenSource: config.tokenSource ?? null,
     token: mask(config.token),
   };
 }
