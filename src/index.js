@@ -105,16 +105,50 @@ export class AccountBot {
     });
     this.client.on(Events.Error, (error) => this.logger.error(`Lỗi client: ${error.message}`));
     this.client.on(Events.Warn, (info) => this.logger.warning(`Cảnh báo client: ${info}`));
+
+    // Chẩn đoán rớt kết nối: in rõ lý do để không phải đoán.
+    this.client.on(Events.ShardError, (error, shardId) =>
+      this.logger.error(`Shard ${shardId} lỗi websocket: ${error?.stack ?? error}`),
+    );
+    this.client.on(Events.ShardDisconnect, (event, shardId) =>
+      this.logger.warning(
+        `Shard ${shardId} mất kết nối: code ${event?.code ?? '?'} ${event?.reason ? `(${event.reason})` : ''}`,
+      ),
+    );
+    this.client.on(Events.ShardReconnecting, (shardId) => this.logger.info(`Shard ${shardId} đang kết nối lại...`));
+    this.client.on(Events.ShardResume, (shardId, replayed) =>
+      this.logger.info(`Shard ${shardId} đã kết nối lại (replay ${replayed} sự kiện)`),
+    );
+    this.client.on(Events.Invalidated, () =>
+      this.logger.critical('Phiên đăng nhập bị Discord vô hiệu hoá (Invalidated) — token đã bị Reset?'),
+    );
+  }
+
+  #startHeartbeat() {
+    const intervalMs = Number(process.env.HEARTBEAT_SECONDS ?? 60) * 1000;
+    if (!Number.isFinite(intervalMs) || intervalMs <= 0) return;
+    const timer = setInterval(() => {
+      const ping = this.client.ws?.ping ?? -1;
+      this.logger.info(
+        `[heartbeat] đang chạy · uptime ${Math.round(process.uptime())}s · ` +
+          `${this.client.guilds.cache.size} server · ping ${ping >= 0 ? `${ping}ms` : 'n/a'} · ` +
+          `ws ${this.client.ws?.status ?? '?'}`,
+      );
+    }, intervalMs);
+    timer.unref?.();
+    this.heartbeat = timer;
   }
 
   async start() {
     await this.store.load();
     this.logger.info(`Đã nạp ${this.store.size} hồ sơ từ ${this.config.dataPath}`);
     await this.client.login(this.config.token);
+    this.#startHeartbeat();
   }
 
   async stop() {
     this.logger.info('Đang dừng bot...');
+    if (this.heartbeat) clearInterval(this.heartbeat);
     await this.client.destroy();
   }
 
@@ -253,7 +287,12 @@ export function startHealthServer(logger) {
   const rawPort =
     process.env.HEALTH_PORT ?? process.env.SERVER_PORT ?? process.env.PORT ?? '';
   const port = Number.parseInt(String(rawPort), 10);
-  if (!Number.isInteger(port) || port <= 0) return null;
+  if (!Number.isInteger(port) || port <= 0) {
+    logger.info(
+      'Không có HEALTH_PORT/SERVER_PORT/PORT — chạy chế độ bot thuần (bỏ qua nếu panel không yêu cầu cổng).',
+    );
+    return null;
+  }
 
   const startedAt = Date.now();
   const server = createServer((request, response) => {
@@ -298,10 +337,19 @@ export async function main() {
     logger.critical(`Lỗi không bắt được (uncaughtException): ${error?.stack ?? error}`);
     process.exit(1);
   });
+  // discord.js có thể phát sinh promise bị từ chối khi gateway chớp (ECONNRESET, rate limit…).
+  // Thoát process trong trường hợp đó sẽ khiến bot "chạy vài giây rồi tắt" — chỉ ghi log rồi tiếp tục.
+  let rejectedCount = 0;
   process.on('unhandledRejection', (reason) => {
-    logger.critical(`Promise bị từ chối không xử lý (unhandledRejection): ${reason?.stack ?? reason}`);
-    process.exit(1);
+    rejectedCount += 1;
+    logger.error(`Promise bị từ chối (unhandledRejection #${rejectedCount}): ${reason?.stack ?? reason}`);
+    if (rejectedCount === 50) {
+      logger.critical('Quá nhiều promise bị từ chối — bot vẫn chạy nhưng hãy gửi log này cho dev.');
+    }
   });
+
+  // Nhiều panel coi tiến trình là "chết" nếu không mở cổng được cấp phát trong ~10s.
+  const healthServer = startHealthServer(logger);
 
   step(2, 5, `kiểm tra dữ liệu tại ${config.dataPath}`);
   const preflight = new AccountStore(config.dataPath);
@@ -317,7 +365,6 @@ export async function main() {
   }
 
   const bot = new AccountBot(config);
-  const healthServer = startHealthServer(logger);
 
   const shutdown = async (signal) => {
     logger.info(`Nhận ${signal}, đang dừng...`);

@@ -152,6 +152,29 @@ Sau khi lưu: bấm **Restart**. Nếu panel báo *Aborting automatic restart, l
 node scripts/doctor.mjs --login
 ```
 
+
+## 4d. Bot chạy ~10 giây rồi tự tắt
+
+Triệu chứng này khác lỗi token: bot **đã vào tới gateway** rồi mới chết. Ba nguyên nhân, theo thứ tự:
+
+| # | Nguyên nhân | Dấu hiệu trong Console | Cách xử lý |
+|---|---|---|---|
+| 1 | **Panel kill vì không thấy cổng mở** (Pterodactyl/Botkeep có "Address") | log dừng đột ngột sau `[3/5]`, không có dòng lỗi nào | Bot tự mở health endpoint trên `SERVER_PORT`/`PORT`/`HEALTH_PORT` — cần bản ≥ `f88e489` và **Redeploy** |
+| 2 | Promise bị từ chối (gateway chớp) làm process tự thoát | `unhandledRejection` | Bản mới chỉ ghi log, **không** thoát nữa |
+| 3 | Thiếu privileged intent | `Used disallowed intents` ngay khi đăng nhập | bật Message Content + Server Members |
+
+## 4e. Đọc log chẩn đoán mới
+
+```
+... | INFO | accountbot | [heartbeat] đang chạy · uptime 60s · 1 server · ping 42ms · ws READY
+... | WARNING | accountbot | Shard 0 mất kết nối: code 1006
+... | INFO | accountbot | Shard 0 đang kết nối lại...
+... | INFO | accountbot | Shard 0 đã kết nối lại (replay 3 sự kiện)
+```
+
+- Có `[heartbeat]` = bot còn sống thật (mặc định 60s/lần, đổi bằng `HEARTBEAT_SECONDS`).
+- `ws READY` là trạng thái websocket; nếu mãi không READY thì mạng của host bị chặn gateway Discord.
+
 ## 5. Sự cố thường gặp trên panel
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
