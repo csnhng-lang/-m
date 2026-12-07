@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { ActivityType, Client, Events, GatewayIntentBits, MessageType } from 'discord.js';
 
 import { CONTEXT_MENU_NAME, commandData, handleInteraction } from './commands.js';
-import { ConfigError, fromEnv, loadDotenv, redactConfig } from './config.js';
+import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from './config.js';
 import { buildHelpEmbed } from './embeds.js';
 import { GitHubClient } from './github.js';
 import { MAX_TARGETS_PER_MESSAGE, renderProfile } from './render.js';
@@ -315,6 +315,8 @@ export async function main() {
   // Đọc .env ở thư mục đang chạy, rồi tới thư mục gốc của bot (trường hợp panel chạy từ cwd khác).
   loadDotenv();
   loadDotenv(join(PROJECT_ROOT, '.env'));
+  const tokenFile = loadTokenFile([process.cwd(), PROJECT_ROOT]);
+  if (tokenFile) console.log(`[cấu hình] đã đọc DISCORD_TOKEN từ file ${tokenFile.file}`);
   const step = (index, total, message) => console.log(`${new Date().toTimeString().slice(0, 8)} | STEP    | accountbot | [${index}/${total}] ${message}`);
 
   step(1, 5, 'đọc cấu hình từ biến môi trường');

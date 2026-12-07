@@ -77,6 +77,35 @@ function getFloat(env, key, fallback, { minimum = 0 } = {}) {
 /** Dựng cấu hình đã validate từ biến môi trường. */
 export const TOKEN_KEYS = ['DISCORD_TOKEN', 'BOT_TOKEN', 'TOKEN'];
 
+/**
+ * Đọc token từ file, dùng khi panel không cho đặt biến môi trường và hay "ẩn" file .env.
+ * Thứ tự thử: token.txt, token, DISCORD_TOKEN.txt, data/token.txt (ở cwd rồi tới thư mục gốc).
+ */
+export function loadTokenFile(dirs = [process.cwd()], env = process.env) {
+  if (TOKEN_KEYS.some((key) => String(env[key] ?? '').trim())) return null;
+  const names = ['token.txt', 'token', 'DISCORD_TOKEN.txt', 'data/token.txt', 'data/token'];
+  for (const dir of dirs) {
+    for (const name of names) {
+      const file = resolve(dir, name);
+      let raw;
+      try {
+        if (!existsSync(file)) continue;
+        raw = readFileSync(file, 'utf8');
+      } catch {
+        continue;
+      }
+      let value = String(raw).split('\n')[0].trim();
+      if (!value) continue;
+      if (value.includes('=')) value = value.slice(value.indexOf('=') + 1).trim();
+      value = value.replace(/^["']|["']$/g, '').trim();
+      if (!value) continue;
+      env.DISCORD_TOKEN = value;
+      return { file, key: 'DISCORD_TOKEN' };
+    }
+  }
+  return null;
+}
+
 /** Tìm token trong các tên biến thường gặp (panel mỗi nơi đặt một kiểu). */
 function pickToken(env) {
   for (const key of TOKEN_KEYS) {

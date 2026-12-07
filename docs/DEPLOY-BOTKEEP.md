@@ -146,6 +146,12 @@ Bot đọc `.env` ở thư mục đang chạy **và** ở thư mục gốc proje
 Sau khi lưu: bấm **Restart**. Nếu panel báo *Aborting automatic restart, last crash occurred less than 60 seconds ago* —
 đó chỉ là chống crash-loop, đợi ~60 giây rồi bấm Start lại.
 
+**Cách 3 — file `token.txt` (khi panel "ẩn" hoặc không cho tạo file `.env`)**
+
+Tab **Files** → thư mục gốc → **New File** → tên `token.txt` (không có dấu chấm) → dán token → Save.
+Bot tự tìm `token.txt`, `token`, `DISCORD_TOKEN.txt`, `data/token.txt` ở thư mục chạy và thư mục gốc.
+Console sẽ in: `[cấu hình] đã đọc DISCORD_TOKEN từ file …`.
+
 **Nếu vẫn `Exit code: 2` sau khi tạo `.env`**, kiểm tra 4 điểm:
 
 1. File phải tên đúng `.env` (không phải `.env.txt`, `env`, `dotenv`)

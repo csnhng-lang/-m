@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
-import { ConfigError, fromEnv, loadDotenv, redactConfig } from '../src/config.js';
+import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from '../src/config.js';
 
 const TOKEN = 'a'.repeat(70);
 
@@ -103,3 +103,31 @@ describe('loadDotenv', () => {
     assert.deepEqual(loadDotenv('/khong/co/file/.env', {}), []);
   });
 });
+
+describe('loadTokenFile', () => {
+  it('đọc token từ token.txt khi không có biến môi trường', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tok-'));
+    writeFileSync(join(dir, 'token.txt'), 'abc.def.ghi\n', 'utf8');
+    const env = {};
+    const result = loadTokenFile([dir], env);
+    assert.ok(result);
+    assert.equal(env.DISCORD_TOKEN, 'abc.def.ghi');
+  });
+
+  it('chấp nhận dòng kiểu DISCORD_TOKEN=... và bỏ ngoặc kép', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tok-'));
+    writeFileSync(join(dir, 'token.txt'), 'DISCORD_TOKEN="abc.def.ghi"\n', 'utf8');
+    const env = {};
+    loadTokenFile([dir], env);
+    assert.equal(env.DISCORD_TOKEN, 'abc.def.ghi');
+  });
+
+  it('không ghi đè khi đã có biến môi trường', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tok-'));
+    writeFileSync(join(dir, 'token.txt'), 'tu-file\n', 'utf8');
+    const env = { DISCORD_TOKEN: 'tu-env' };
+    assert.equal(loadTokenFile([dir], env), null);
+    assert.equal(env.DISCORD_TOKEN, 'tu-env');
+  });
+});
+

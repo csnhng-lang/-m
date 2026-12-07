@@ -33,3 +33,7 @@ coverage/
 
 # cache npm trong sandbox
 .npm/
+
+# token dạng file (dùng khi panel không cho đặt biến môi trường)
+token.txt
+token
