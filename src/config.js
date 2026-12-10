@@ -165,6 +165,13 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     dataPath: String(env.DATA_PATH ?? DEFAULT_DATA_PATH).trim(),
     logLevel,
     presenceIntent: getBool(env, 'PRESENCE_INTENT', false),
+    // Kênh thoại
+    voiceLogEnabled: getBool(env, 'VOICE_LOG', true),
+    voiceLogChannelId: getInt(env, 'VOICE_LOG_CHANNEL_ID', null),
+    voiceLogPath: String(env.VOICE_LOG_PATH ?? 'data/voice-log.json').trim(),
+    voiceLogMaxDays: getInt(env, 'VOICE_LOG_MAX_DAYS', 90),
+    voiceNotifyJoin: getBool(env, 'VOICE_NOTIFY_JOIN', true),
+    voiceNotifyLeave: getBool(env, 'VOICE_NOTIFY_LEAVE', true),
   });
 }
 
@@ -186,6 +193,10 @@ export function redactConfig(config) {
     dataPath: config.dataPath,
     logLevel: config.logLevel,
     presenceIntent: config.presenceIntent,
+    voiceLogEnabled: config.voiceLogEnabled,
+    voiceLogChannelId: config.voiceLogChannelId,
+    voiceLogPath: config.voiceLogPath,
+    voiceLogMaxDays: config.voiceLogMaxDays,
     tokenSource: config.tokenSource ?? null,
     token: mask(config.token),
   };

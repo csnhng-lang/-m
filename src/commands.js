@@ -17,8 +17,9 @@ import {
   buildErrorEmbed,
   buildHelpEmbed,
   buildSuccessEmbed,
+  buildVoiceStatsEmbed,
 } from './embeds.js';
-import { renderProfile } from './render.js';
+import { isStaffMember, renderProfile } from './render.js';
 import { ValidationError, fitText, sanitizeText } from './text.js';
 
 export const CONTEXT_MENU_NAME = 'Xem tài khoản';
@@ -43,6 +44,18 @@ export function commandData() {
       .setDescription('Xem hồ sơ chi tiết của một người dùng')
       .addUserOption((option) =>
         option.setName('user').setDescription('Người dùng cần xem (chọn hoặc dán ID)').setRequired(true),
+      )
+      .addBooleanOption((option) =>
+        option.setName('rieng_tu').setDescription('Chỉ mình bạn thấy kết quả'),
+      ),
+  ).toJSON();
+
+  const thoigian = guildOnly(
+    new SlashCommandBuilder()
+      .setName('thoigian')
+      .setDescription('Xem giờ vào/ra kênh thoại và tổng thời gian đã ở trong kênh')
+      .addUserOption((option) =>
+        option.setName('user').setDescription('Xem của người khác (cần quyền Quản lý server)'),
       )
       .addBooleanOption((option) =>
         option.setName('rieng_tu').setDescription('Chỉ mình bạn thấy kết quả'),
@@ -128,7 +141,7 @@ export function commandData() {
     new ContextMenuCommandBuilder().setName(CONTEXT_MENU_NAME).setType(ApplicationCommandType.User),
   ).toJSON();
 
-  return [whois, help, taikhoan, contextMenu];
+  return [whois, help, taikhoan, thoigian, contextMenu];
 }
 
 // --------------------------------------------------------------------------- //
@@ -328,6 +341,42 @@ async function handleContextMenu(interaction, ctx) {
 }
 
 /** Điểm vào duy nhất cho mọi interaction. */
+/** `/thoigian` — giờ vào/ra kênh thoại + tổng thời gian. */
+export async function handleVoiceStats(interaction, ctx) {
+  const tracker = ctx.voice;
+  if (!tracker) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Tính năng ghi nhận kênh thoại đang tắt (VOICE_LOG=false).')],
+      ephemeral: ctx.config.ephemeral,
+    });
+    return;
+  }
+
+  const target = interaction.options.getUser('user') ?? interaction.user;
+  const ephemeral = interaction.options.getBoolean('rieng_tu') ?? ctx.config.ephemeral;
+  const invoker = interaction.member ?? (await interaction.guild?.members.fetch(interaction.user.id).catch(() => null));
+
+  if (target.id !== interaction.user.id && !isStaffMember(invoker, ctx.config)) {
+    await interaction.reply({
+      embeds: [
+        buildErrorEmbed(
+          'Bạn chỉ xem được thời gian của chính mình. Xem của người khác cần quyền **Quản lý server**.',
+        ),
+      ],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  const guildId = interaction.guildId ?? null;
+  const summary = tracker.summary(target.id, { guildId });
+  const label = target.id === interaction.user.id ? 'Của bạn' : `Của ${sanitizeText(target.username, { maxLen: 100 })}`;
+  await interaction.reply({
+    embeds: [buildVoiceStatsEmbed({ label, summary })],
+    ephemeral,
+  });
+}
+
 export async function handleInteraction(interaction, ctx) {
   try {
     if (interaction.isUserContextMenuCommand?.() && interaction.commandName === CONTEXT_MENU_NAME) {
@@ -345,6 +394,9 @@ export async function handleInteraction(interaction, ctx) {
         return;
       case 'taikhoan':
         await handleAccountCommand(interaction, ctx);
+        return;
+      case 'thoigian':
+        await handleVoiceStats(interaction, ctx);
         return;
       default:
         ctx.logger.warning(`Lệnh không xác định: ${interaction.commandName}`);

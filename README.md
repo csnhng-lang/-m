@@ -42,6 +42,8 @@ Cả hai đọc/ghi **cùng một** `data/accounts.json` với cùng cấu trúc
 | Tài khoản liên kết | Loại (github/steam/riot/…), handle, nhãn, link, đã xác minh chưa, ngày thêm |
 | Ghi chú nội bộ | Chỉ người có quyền xem (xem mục 8) |
 | GitHub công khai | Nếu bật `GITHUB_ENRICH`: tên, bio, số repo, follower, ngày tạo tài khoản GitHub |
+| **Ra/vào kênh thoại** | Bot báo vào kênh chữ khi ai đó vào / rời / chuyển kênh thoại, kèm **giờ Việt Nam** dạng `21:35 (9 giờ 35 tối)`, ngày, và thời lượng đã ở trong kênh |
+| **Lịch sử kênh thoại** | Lưu từng phiên (vào lúc nào, ra lúc nào, bao lâu) vào `data/voice-log.json`; xem lại bằng `/thoigian` |
 
 **Bot KHÔNG làm và không thể làm:** không đọc email/số điện thoại/tin nhắn riêng của ai, không đăng nhập
 vào tài khoản của người khác, không lấy dữ liệu từ server mà bot không ở trong, không gửi dữ liệu ra
@@ -71,11 +73,12 @@ Log khi chạy đúng:
 Lệnh phụ:
 
 ```bash
-npm test                            # 116 test (node:test), không cần token
+npm test                            # 146 test (node:test), không cần token
 npm run doctor                      # chẩn đoán: vì sao bot không chạy
 npm run doctor -- --login           # kiểm tra token bằng cách đăng nhập thật
 bash start.sh                       # khởi động kiểu panel: tự cài deps nếu thiếu rồi chạy bot
-node scripts/preview.mjs            # xem trước embed + độ dài ký tự
+node scripts/preview.mjs            # xem trước embed hồ sơ + độ dài ký tự
+node scripts/preview.mjs --voice    # xem trước thông báo ra/vào kênh thoại
 node scripts/manage.mjs list        # CLI quản lý dữ liệu
 ```
 
@@ -118,6 +121,7 @@ docker build -f Dockerfile -t account-bot-py .       # bản Python
    - ✅ **MESSAGE CONTENT INTENT** — bắt buộc để bot đọc được mention.
    - ✅ **SERVER MEMBERS INTENT** — bắt buộc để lấy vai trò/ngày vào server.
    - ⬜ **PRESENCE INTENT** — tuỳ chọn (bật thì đặt `PRESENCE_INTENT=true`).
+   - ✅ Kênh thoại **không cần** intent đặc biệt: `GUILD_VOICE_STATES` là intent thường, bot tự bật.
    - **Requires OAuth2 Code Grant** phải **TẮT**.
 4. Tab **OAuth2 → URL Generator**: scope `bot` + `applications.commands`, quyền
    `View Channels`, `Send Messages`, `Embed Links`, `Read Message History` (= **84992**).
@@ -151,6 +155,8 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 /taikhoan remove user:@user type:github handle:csnhng-lang
 /taikhoan note user:@user note:"Đã xác minh danh tính"
 /taikhoan list user:@user
+/thoigian                          # giờ vào/ra kênh thoại + tổng thời gian của bạn
+/thoigian user:@user               # của người khác (cần quyền Quản lý server)
 ```
 
 ---
@@ -170,6 +176,12 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 | `LOG_LEVEL` | `INFO` | `DEBUG`/`INFO`/`WARNING`/`ERROR` |
 | `PRESENCE_INTENT` | `false` | Bật hiển thị online/hoạt động (phải bật intent ở Portal) |
 | `GITHUB_ENRICH` | `false` | Tra hồ sơ GitHub công khai cho tài khoản `type=github` |
+| `VOICE_LOG` | `true` | Bật ghi nhận ra/vào kênh thoại |
+| `VOICE_LOG_CHANNEL_ID` | *(trống)* | ID kênh chữ để bot gửi thông báo ra/vào. Trống = chỉ ghi file |
+| `VOICE_LOG_PATH` | `data/voice-log.json` | Nơi lưu lịch sử kênh thoại |
+| `VOICE_LOG_MAX_DAYS` | `90` | Giữ lịch sử bao nhiêu ngày rồi tự dọn |
+| `VOICE_NOTIFY_JOIN` | `true` | Có gửi thông báo khi vào kênh |
+| `VOICE_NOTIFY_LEAVE` | `true` | Có gửi thông báo khi rời kênh |
 | `GITHUB_TOKEN` | *(trống)* | Token GitHub của bạn để tăng hạn mức API (60 → 5.000 req/giờ). Không bắt buộc |
 
 ---
@@ -195,6 +207,28 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 ## 9. Dữ liệu
 
 File `data/accounts.json` (tự tạo khi chạy lần đầu). Mẫu: [`data/accounts.example.json`](data/accounts.example.json)
+
+Lịch sử kênh thoại nằm ở `data/voice-log.json` (cũng ghi atomic, tự dọn phiên cũ hơn `VOICE_LOG_MAX_DAYS`):
+
+```json
+{
+  "version": 1,
+  "sessions": [
+    {
+      "userId": "123456789012345678",
+      "channelId": "987654321098765432",
+      "channelName": "Phòng chung",
+      "joinedAt": "2026-11-17T14:35:00.000Z",
+      "leftAt": "2026-11-17T15:10:00.000Z",
+      "durationSeconds": 2100,
+      "leftReason": "left"
+    }
+  ]
+}
+```
+
+`joinedAt`/`leftAt` lưu **UTC** trong file; bot luôn hiển thị theo giờ Việt Nam (UTC+7).
+Phiên bị bỏ dở vì bot restart được đánh dấu `leftReason: "restart"` (không rõ giờ ra nên không cộng vào tổng).
 
 ```json
 {
@@ -244,7 +278,8 @@ python scripts/manage.py add --user 123456789012345678 --type steam --handle gab
 ```
 # Bản Node.js (chính)
 src/index.js         Vòng đời bot: intents, đăng ký lệnh, mention, cooldown, mã thoát
-src/commands.js      Định nghĩa lệnh slash + xử lý interaction (whois/help/taikhoan/menu)
+src/voice.js         Ghi nhận ra/vào kênh thoại + định dạng giờ Việt Nam (sáng/trưa/chiều/tối/đêm)
+src/commands.js      Định nghĩa lệnh slash + xử lý interaction (whois/help/taikhoan/thoigian/menu)
 src/render.js        Ghép Discord + store + GitHub thành embed; kiểm tra quyền staff
 src/snapshot.js      Trích dữ liệu từ discord.js thành object thuần
 src/embeds.js        Dựng embed + cắt theo giới hạn Discord (6000/1024/256)

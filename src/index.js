@@ -15,10 +15,11 @@ import { ActivityType, Client, Events, GatewayIntentBits, MessageType } from 'di
 
 import { CONTEXT_MENU_NAME, commandData, handleInteraction } from './commands.js';
 import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from './config.js';
-import { buildHelpEmbed } from './embeds.js';
+import { buildHelpEmbed, buildVoiceEventEmbed } from './embeds.js';
 import { GitHubClient } from './github.js';
 import { MAX_TARGETS_PER_MESSAGE, renderProfile } from './render.js';
 import { AccountStore, StoreError } from './store.js';
+import { VoiceTracker } from './voice.js';
 
 const PREFIX_FOLLOW_CHARS = new Set([' ', '\n', '<']);
 
@@ -59,6 +60,7 @@ export function buildIntents(config) {
     GatewayIntentBits.GuildMessages,
   ];
   if (config.mentionTrigger !== 'off') intents.push(GatewayIntentBits.MessageContent);
+  if (config.voiceLogEnabled) intents.push(GatewayIntentBits.GuildVoiceStates);
   if (config.presenceIntent) intents.push(GatewayIntentBits.GuildPresences);
   return intents;
 }
@@ -81,11 +83,15 @@ export class AccountBot {
     this.store = new AccountStore(config.dataPath);
     this.github = config.githubEnrich ? new GitHubClient({ token: config.githubToken }) : null;
     this.cooldowns = new Map();
+    this.voice = config.voiceLogEnabled
+      ? new VoiceTracker({ path: config.voiceLogPath, maxDays: config.voiceLogMaxDays })
+      : null;
     this.ctx = {
       client: this.client,
       store: this.store,
       config,
       github: this.github,
+      voice: this.voice,
       logger: this.logger,
     };
     this.#wireEvents();
@@ -119,9 +125,71 @@ export class AccountBot {
     this.client.on(Events.ShardResume, (shardId, replayed) =>
       this.logger.info(`Shard ${shardId} đã kết nối lại (replay ${replayed} sự kiện)`),
     );
+    this.client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+      this.#onVoiceState(oldState, newState).catch((error) =>
+        this.logger.error(`Lỗi xử lý voice state: ${error.stack ?? error}`),
+      );
+    });
     this.client.on(Events.Invalidated, () =>
       this.logger.critical('Phiên đăng nhập bị Discord vô hiệu hoá (Invalidated) — token đã bị Reset?'),
     );
+  }
+
+  // --- kênh thoại ------------------------------------------------------- //
+  #voiceSnapshot(state) {
+    const channel = state?.channel ?? null;
+    const guild = state?.guild ?? null;
+    return {
+      guildId: guild?.id ?? null,
+      channelId: state?.channelId ?? null,
+      channelName: channel?.name ?? null,
+      member: state?.member ?? null,
+      isAfk: Boolean(channel && guild?.afkChannelId && channel.id === guild.afkChannelId),
+    };
+  }
+
+  async #onVoiceState(oldState, newState) {
+    if (!this.voice) return;
+    const guildId = newState?.guild?.id ?? oldState?.guild?.id ?? null;
+    if (!guildId) return;
+    if (this.config.guildId && String(guildId) !== String(this.config.guildId)) return;
+
+    const before = this.#voiceSnapshot(oldState);
+    const after = this.#voiceSnapshot(newState);
+    const event = await this.voice.handleUpdate(before, after);
+    if (!event.type) return;
+
+    const member = after.member ?? before.member;
+    const label = member ? `${member.displayName ?? member.user?.username ?? member.id}` : 'Ai đó';
+    this.logger.info(
+      `[voice] ${event.type} · ${label} · kênh ${after.channelName ?? before.channelName ?? '?'}` +
+        (event.session?.durationSeconds != null ? ` · ${event.session.durationSeconds}s` : ''),
+    );
+
+    const shouldNotify =
+      (event.type === 'join' && this.config.voiceNotifyJoin) ||
+      (event.type === 'leave' && this.config.voiceNotifyLeave) ||
+      event.type === 'move';
+    if (!shouldNotify || !this.config.voiceLogChannelId) return;
+
+    try {
+      const channel =
+        this.client.channels.cache.get(String(this.config.voiceLogChannelId)) ??
+        (await this.client.channels.fetch(String(this.config.voiceLogChannelId)));
+      if (!channel?.isTextBased?.()) {
+        this.logger.warning(`VOICE_LOG_CHANNEL_ID=${this.config.voiceLogChannelId} không phải kênh chữ.`);
+        return;
+      }
+      const embed = buildVoiceEventEmbed({
+        type: event.type,
+        session: event.session,
+        previous: event.previous,
+        memberLabel: member ? `${label} (${member.id})` : label,
+      });
+      await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    } catch (error) {
+      this.logger.error(`Không gửi được thông báo kênh thoại: ${error.message}`);
+    }
   }
 
   #startHeartbeat() {
@@ -141,6 +209,19 @@ export class AccountBot {
 
   async start() {
     await this.store.load();
+    if (this.voice) {
+      try {
+        await this.voice.load();
+        this.logger.info(
+          `Voice log: ${this.voice.size} phiên tại ${this.config.voiceLogPath}` +
+            (this.voice.lastError ? ` (${this.voice.lastError})` : ''),
+        );
+      } catch (error) {
+        this.logger.error(`Không nạp được voice log: ${error.message} — tắt ghi nhận kênh thoại.`);
+        this.voice = null;
+        this.ctx.voice = null;
+      }
+    }
     this.logger.info(`Đã nạp ${this.store.size} hồ sơ từ ${this.config.dataPath}`);
     await this.client.login(this.config.token);
     this.#startHeartbeat();

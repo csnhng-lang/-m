@@ -5,6 +5,7 @@
 
 # dữ liệu thật của server (chứa ID + ghi chú nội bộ)
 data/accounts.json
+data/voice-log.json
 
 # python
 __pycache__/

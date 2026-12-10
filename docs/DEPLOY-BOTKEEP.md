@@ -191,6 +191,59 @@ Triệu chứng này khác lỗi token: bot **đã vào tới gateway** rồi m�
 - Có `[heartbeat]` = bot còn sống thật (mặc định 60s/lần, đổi bằng `HEARTBEAT_SECONDS`).
 - `ws READY` là trạng thái websocket; nếu mãi không READY thì mạng của host bị chặn gateway Discord.
 
+
+## 6. Thông báo ra/vào kênh thoại
+
+Bot ghi nhận mỗi lần ai đó **vào / rời / chuyển** kênh thoại, gửi thông báo vào một kênh chữ
+và lưu lịch sử để xem lại bằng `/thoigian`.
+
+### Bật trong 2 bước
+
+1. Tạo một kênh chữ (ví dụ `#log-thoại`), chuột phải → **Copy Channel ID**
+   (bật Developer Mode trong Discord: Settings → Advanced → Developer Mode)
+2. Thêm vào Environment (hoặc `.env`):
+
+```
+VOICE_LOG=true
+VOICE_LOG_CHANNEL_ID=123456789012345678
+VOICE_LOG_PATH=data/voice-log.json
+VOICE_LOG_MAX_DAYS=90
+```
+
+Bot cần quyền **View Channel** + **Send Messages** ở kênh đó (role của bot đã có `Send Messages`).
+
+### Không cần bật intent gì thêm ở Portal
+
+`GUILD_VOICE_STATES` là intent **thường**, không nằm trong nhóm privileged —
+khác với MESSAGE CONTENT / SERVER MEMBERS. Bot tự khai báo khi `VOICE_LOG=true`.
+
+### Thông báo trông như thế này
+
+```
+🔊 Vào kênh thoại
+Trung (123456789)
+Kênh: #Phòng chung
+Vào lúc: 21:35 (9 giờ 35 tối)
+Thứ Ba, 17/11/2026
+
+🔈 Rời kênh thoại
+Kênh đã rời: #Phòng chung
+Vào lúc: 21:35 (9 giờ 35 tối)
+Ra lúc: 22:10 (10 giờ 10 tối)
+Thời gian trong kênh: 35 phút
+```
+
+Múi giờ luôn là **giờ Việt Nam (UTC+7)**, kể cả khi server host ở nước ngoài.
+Ngoài giờ 24h còn có cách nói tự nhiên: sáng (5–11h), trưa (11–13h), chiều (13–18h),
+tối (18–23h), đêm (23–5h).
+
+### Dữ liệu bền qua redeploy
+
+`data/voice-log.json` nằm cùng chỗ `data/accounts.json`. Nếu panel dựng lại thư mục khi redeploy,
+đặt `VOICE_LOG_PATH` vào vùng bền, ví dụ `/home/container/data/voice-log.json`.
+
+Khi bot restart, các phiên đang mở được đánh dấu `leftReason: "restart"` thay vì bị tính sai giờ ra.
+
 ## 5. Sự cố thường gặp trên panel
 
 | Hiện tượng | Nguyên nhân / cách xử lý |

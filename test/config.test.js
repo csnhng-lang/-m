@@ -104,6 +104,40 @@ describe('loadDotenv', () => {
   });
 });
 
+describe('cấu hình kênh thoại', () => {
+  it('mặc định bật, chưa có kênh thông báo', () => {
+    const config = fromEnv({ DISCORD_TOKEN: TOKEN });
+    assert.equal(config.voiceLogEnabled, true);
+    assert.equal(config.voiceLogChannelId, null);
+    assert.equal(config.voiceLogPath, 'data/voice-log.json');
+    assert.equal(config.voiceLogMaxDays, 90);
+  });
+
+  it('đọc VOICE_LOG_CHANNEL_ID và đường dẫn riêng', () => {
+    const config = fromEnv({
+      DISCORD_TOKEN: TOKEN,
+      VOICE_LOG_CHANNEL_ID: '123456789012345678',
+      VOICE_LOG_PATH: '/data/voice.json',
+      VOICE_LOG_MAX_DAYS: '30',
+      VOICE_NOTIFY_JOIN: 'false',
+    });
+    assert.equal(config.voiceLogChannelId, 123456789012345678);
+    assert.equal(config.voiceLogPath, '/data/voice.json');
+    assert.equal(config.voiceLogMaxDays, 30);
+    assert.equal(config.voiceNotifyJoin, false);
+    assert.equal(config.voiceNotifyLeave, true);
+  });
+
+  it('VOICE_LOG=false tắt hẳn tính năng', () => {
+    const config = fromEnv({ DISCORD_TOKEN: TOKEN, VOICE_LOG: 'false' });
+    assert.equal(config.voiceLogEnabled, false);
+  });
+
+  it('VOICE_LOG_CHANNEL_ID không phải số thì báo lỗi', () => {
+    assert.throws(() => fromEnv({ DISCORD_TOKEN: TOKEN, VOICE_LOG_CHANNEL_ID: 'abc' }), ConfigError);
+  });
+});
+
 describe('loadTokenFile', () => {
   it('đọc token từ token.txt khi không có biến môi trường', () => {
     const dir = mkdtempSync(join(tmpdir(), 'tok-'));

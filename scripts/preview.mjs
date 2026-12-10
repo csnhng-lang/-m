@@ -4,11 +4,17 @@
  *
  *   node scripts/preview.mjs          # in JSON embed + độ dài
  *   node scripts/preview.mjs --json   # chỉ in JSON
+ *   node scripts/preview.mjs --voice  # xem trước thông báo ra/vào kênh thoại
  */
 
 import process from 'node:process';
 
-import { buildProfileEmbed, embedLength } from '../src/embeds.js';
+import {
+  buildProfileEmbed,
+  buildVoiceEventEmbed,
+  buildVoiceStatsEmbed,
+  embedLength,
+} from '../src/embeds.js';
 
 const NOW = Date.now();
 const day = 24 * 60 * 60 * 1000;
@@ -123,6 +129,44 @@ function main() {
     requestedBy: 'Admin',
     showPrivate: true,
   });
+
+  if (process.argv.includes('--voice')) {
+    const session = {
+      channelId: '123456789012345678',
+      channelName: 'Phòng chung',
+      joinedAt: '2026-11-17T14:35:00Z',
+      leftAt: '2026-11-17T15:10:00Z',
+      durationSeconds: 2100,
+    };
+    const embeds = [
+      ['VÀO KÊNH THOẠI', buildVoiceEventEmbed({ type: 'join', session, memberLabel: 'Trung (123456789)' })],
+      ['RỜI KÊNH THOẠI', buildVoiceEventEmbed({ type: 'leave', session, memberLabel: 'Trung (123456789)' })],
+      [
+        'THỐNG KÊ /thoigian',
+        buildVoiceStatsEmbed({
+          label: 'Của bạn',
+          summary: {
+            today: { seconds: 5400, sessions: 3 },
+            week: { seconds: 34200, sessions: 11 },
+            all: { seconds: 180000, sessions: 64 },
+            recent: [session, { ...session, joinedAt: '2026-11-17T12:00:00Z' }],
+            open: null,
+            now: '2026-11-17T16:00:00Z',
+          },
+        }),
+      ],
+    ];
+    for (const [label, embed] of embeds) {
+      const data = embed.toJSON();
+      console.log(`=== ${label} — ${embedLength(embed)} ký tự ===`);
+      console.log(data.description ?? '');
+      for (const field of data.fields ?? []) {
+        console.log(`[${field.name}] ${field.value.replace(/\n/g, ' | ')}`);
+      }
+      console.log('');
+    }
+    return 0;
+  }
 
   if (process.argv.includes('--json')) {
     console.log(JSON.stringify({ public: publicEmbed.toJSON(), staff: staffEmbed.toJSON() }, null, 2));

@@ -14,8 +14,17 @@ import {
   sanitizeText,
 } from './text.js';
 
+import {
+  formatVnDateLong,
+  formatVnTime,
+  humanDurationSeconds,
+} from './voice.js';
+
 export const DEFAULT_COLOR = 0x5865f2;
 export const OK_COLOR = 0x57f287;
+export const VOICE_JOIN_COLOR = 0x57f287;
+export const VOICE_LEAVE_COLOR = 0xed4245;
+export const VOICE_MOVE_COLOR = 0xfee75c;
 export const ERROR_COLOR = 0xed4245;
 
 export const FIELD_VALUE_LIMIT = 1024;
@@ -372,6 +381,7 @@ export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled 
         '`/whois user:@ai_do` — xem hồ sơ\n' +
         '`/taikhoan list user:@ai_do` — liệt kê tài khoản đã lưu\n' +
         '`/taikhoan add` `/taikhoan remove` `/taikhoan note` — quản lý (cần quyền Quản lý server)\n' +
+        '`/thoigian [user:@ai_do]` — giờ vào/ra kênh thoại, tổng thời gian hôm nay/7 ngày\n' +
         '`/help` — trợ giúp này',
       inline: false,
     })
@@ -383,5 +393,127 @@ export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled 
       inline: false,
     });
   }
+  return embed;
+}
+
+// --------------------------------------------------------------------------- //
+// Kênh thoại
+// --------------------------------------------------------------------------- //
+
+const VOICE_TITLES = {
+  join: '🔊 Vào kênh thoại',
+  leave: '🔈 Rời kênh thoại',
+  move: '🔀 Chuyển kênh thoại',
+};
+
+const VOICE_COLORS = {
+  join: VOICE_JOIN_COLOR,
+  leave: VOICE_LEAVE_COLOR,
+  move: VOICE_MOVE_COLOR,
+};
+
+function channelLabel(session) {
+  if (session?.channelId) return `<#${session.channelId}>`;
+  return plainText(session?.channelName ?? 'không rõ', 100) || 'không rõ';
+}
+
+/**
+ * Embed thông báo ra/vào kênh thoại, ghi rõ giờ Việt Nam (24h + cách nói "9 giờ 35 tối").
+ * @param {{type: 'join'|'leave'|'move', session: object, previous?: object|null, memberLabel?: string}} input
+ */
+export function buildVoiceEventEmbed({ type, session, previous = null, memberLabel = '' }) {
+  const kind = VOICE_TITLES[type] ? type : 'join';
+  const embed = new EmbedBuilder()
+    .setColor(VOICE_COLORS[kind])
+    .setTitle(VOICE_TITLES[kind])
+    .setFooter({ text: `${formatVnDateLong(session?.joinedAt ?? new Date())} · giờ Việt Nam (UTC+7)` });
+
+  if (memberLabel) embed.setDescription(plainText(memberLabel, 200));
+
+  if (kind === 'move' && previous) {
+    embed.addFields({
+      name: 'Từ kênh',
+      value: channelLabel(previous),
+      inline: true,
+    });
+  }
+
+  embed.addFields({ name: kind === 'leave' ? 'Kênh đã rời' : 'Kênh', value: channelLabel(session ?? previous), inline: true });
+
+  const joinedAt = session?.joinedAt ?? previous?.joinedAt;
+  if (joinedAt) {
+    embed.addFields({
+      name: 'Vào lúc',
+      value: `${formatVnTime(joinedAt)}\n${formatVnDateLong(joinedAt)}`,
+      inline: false,
+    });
+  }
+
+  if (kind !== 'join' && session?.leftAt) {
+    embed.addFields({
+      name: 'Ra lúc',
+      value: formatVnTime(session.leftAt),
+      inline: false,
+    });
+    embed.addFields({
+      name: 'Thời gian trong kênh',
+      value: humanDurationSeconds(session.durationSeconds ?? 0),
+      inline: false,
+    });
+  }
+
+  return embed;
+}
+
+/** Embed thống kê thời gian trong kênh thoại của một người. */
+export function buildVoiceStatsEmbed({ label, summary }) {
+  const embed = new EmbedBuilder()
+    .setColor(DEFAULT_COLOR)
+    .setTitle('⏱️ Thời gian trong kênh thoại')
+    .setFooter({ text: 'Giờ Việt Nam (UTC+7) · lưu tối đa theo cấu hình VOICE_LOG_MAX_DAYS' });
+
+  if (label) embed.setDescription(plainText(label, 200));
+
+  embed.addFields({
+    name: 'Hôm nay',
+    value: `${humanDurationSeconds(summary.today.seconds)} · ${summary.today.sessions} phiên`,
+    inline: true,
+  });
+  embed.addFields({
+    name: '7 ngày gần nhất',
+    value: `${humanDurationSeconds(summary.week.seconds)} · ${summary.week.sessions} phiên`,
+    inline: true,
+  });
+  embed.addFields({
+    name: 'Tổng cộng',
+    value: `${humanDurationSeconds(summary.all.seconds)} · ${summary.all.sessions} phiên`,
+    inline: true,
+  });
+
+  if (summary.open) {
+    const start = summary.open.joinedAt;
+    const seconds = Math.max(0, Math.round((new Date(summary.now) - new Date(start)) / 1000));
+    embed.addFields({
+      name: 'Đang ở trong kênh',
+      value: `${channelLabel(summary.open)} từ ${formatVnTime(start)} — đã ${humanDurationSeconds(seconds)}`,
+      inline: false,
+    });
+  }
+
+  const lines = [];
+  for (const session of summary.recent ?? []) {
+    const when = formatVnTime(session.joinedAt);
+    if (session.leftAt) {
+      lines.push(`• ${when} → ${formatVnTime(session.leftAt)} · ${humanDurationSeconds(session.durationSeconds ?? 0)}`);
+    } else {
+      lines.push(`• ${when} → đang trong kênh`);
+    }
+  }
+  if (lines.length) {
+    embed.addFields({ name: 'Phiên gần đây', value: fitText(lines.join('\n'), FIELD_VALUE_LIMIT), inline: false });
+  } else {
+    embed.addFields({ name: 'Phiên gần đây', value: 'Chưa có dữ liệu.', inline: false });
+  }
+
   return embed;
 }

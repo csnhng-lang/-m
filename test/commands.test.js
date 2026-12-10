@@ -10,11 +10,20 @@ const data = commandData();
 const byName = (name) => data.find((command) => command.name === name);
 
 describe('commandData', () => {
-  it('có đủ 4 lệnh', () => {
+  it('có đủ 5 lệnh', () => {
     assert.deepEqual(
       data.map((command) => command.name).sort(),
-      ['help', 'taikhoan', 'whois', CONTEXT_MENU_NAME].sort(),
+      ['help', 'taikhoan', 'thoigian', 'whois', CONTEXT_MENU_NAME].sort(),
     );
+  });
+
+  it('/thoigian có option user tuỳ chọn, không bắt buộc', () => {
+    const command = byName('thoigian');
+    assert.ok(command);
+    const user = command.options.find((option) => option.name === 'user');
+    assert.ok(user);
+    assert.ok(!user.required, 'option user phải là tuỳ chọn');
+    assert.equal(command.default_member_permissions, undefined, 'ai cũng xem được của chính mình');
   });
 
   it('mọi lệnh chat đều guild-only (contexts = [Guild])', () => {
