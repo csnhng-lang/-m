@@ -62,6 +62,18 @@ export function commandData() {
       ),
   ).toJSON();
 
+  const kenhlog = guildOnly(
+    new SlashCommandBuilder()
+      .setName('kenhlog')
+      .setDescription('Đặt kênh nhận thông báo vào/ra kênh thoại')
+      .addChannelOption((option) =>
+        option.setName('kenh').setDescription('Kênh chữ sẽ nhận thông báo (bỏ trống để xem hiện tại)'),
+      )
+      .addBooleanOption((option) =>
+        option.setName('tat').setDescription('Tắt thông báo (chỉ lưu dữ liệu)'),
+      ),
+  ).toJSON();
+
   const help = guildOnly(
     new SlashCommandBuilder().setName('help').setDescription('Hướng dẫn dùng bot'),
   ).toJSON();
@@ -141,7 +153,7 @@ export function commandData() {
     new ContextMenuCommandBuilder().setName(CONTEXT_MENU_NAME).setType(ApplicationCommandType.User),
   ).toJSON();
 
-  return [whois, help, taikhoan, thoigian, contextMenu];
+  return [whois, help, taikhoan, thoigian, kenhlog, contextMenu];
 }
 
 // --------------------------------------------------------------------------- //
@@ -389,6 +401,75 @@ export async function handleVoiceStats(interaction, ctx) {
   });
 }
 
+/** `/kenhlog` — đặt hoặc tắt kênh nhận thông báo kênh thoại (chỉ ID được phép). */
+export async function handleSetLogChannel(interaction, ctx) {
+  const allowed = ctx.config.voiceAllowedIds ?? null;
+  const invoker = interaction.member ?? null;
+  const permitted =
+    (Array.isArray(allowed) && allowed.includes(String(interaction.user.id))) ||
+    isStaffMember(invoker, ctx.config);
+
+  if (!permitted) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Bạn không có quyền đặt kênh thông báo.')],
+      ephemeral: true,
+    });
+    return;
+  }
+  if (!ctx.settings) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Chưa nạp được file cấu hình (data/settings.json).')],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  const turnOff = interaction.options.getBoolean('tat') ?? false;
+  const channel = interaction.options.getChannel('kenh');
+
+  if (turnOff) {
+    await ctx.settings.set('voiceLogChannelId', null);
+    await interaction.reply({
+      embeds: [buildSuccessEmbed('Đã tắt thông báo kênh thoại. Dữ liệu giờ vào/ra **vẫn được lưu**.')],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (!channel) {
+    const current = ctx.settings.get('voiceLogChannelId') ?? ctx.config.voiceLogChannelId ?? null;
+    await interaction.reply({
+      embeds: [
+        buildSuccessEmbed(
+          current
+            ? `Kênh nhận thông báo hiện tại: <#${current}>`
+            : 'Chưa đặt kênh thông báo. Dùng `/kenhlog kenh:#ten-kenh` để đặt.',
+        ),
+      ],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (typeof channel.isTextBased === 'function' && !channel.isTextBased()) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Chỉ đặt được kênh chữ (không phải kênh thoại hay danh mục).')],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  await ctx.settings.set('voiceLogChannelId', String(channel.id));
+  await interaction.reply({
+    embeds: [
+      buildSuccessEmbed(
+        `Từ giờ mỗi lần có người **vào/rời kênh thoại**, bot sẽ gửi thông báo vào <#${channel.id}> kèm giờ vào, giờ ra và tổng thời gian.`,
+      ),
+    ],
+    ephemeral: true,
+  });
+}
+
 export async function handleInteraction(interaction, ctx) {
   try {
     if (interaction.isUserContextMenuCommand?.() && interaction.commandName === CONTEXT_MENU_NAME) {
@@ -409,6 +490,9 @@ export async function handleInteraction(interaction, ctx) {
         return;
       case 'thoigian':
         await handleVoiceStats(interaction, ctx);
+        return;
+      case 'kenhlog':
+        await handleSetLogChannel(interaction, ctx);
         return;
       default:
         ctx.logger.warning(`Lệnh không xác định: ${interaction.commandName}`);

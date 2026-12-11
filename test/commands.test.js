@@ -10,11 +10,20 @@ const data = commandData();
 const byName = (name) => data.find((command) => command.name === name);
 
 describe('commandData', () => {
-  it('có đủ 5 lệnh', () => {
+  it('có đủ 6 lệnh', () => {
     assert.deepEqual(
       data.map((command) => command.name).sort(),
-      ['help', 'taikhoan', 'thoigian', 'whois', CONTEXT_MENU_NAME].sort(),
+      ['help', 'kenhlog', 'taikhoan', 'thoigian', 'whois', CONTEXT_MENU_NAME].sort(),
     );
+  });
+
+  it('/kenhlog có option kenh (kênh chữ) và tat', () => {
+    const command = byName('kenhlog');
+    assert.ok(command);
+    const names = command.options.map((option) => option.name);
+    assert.deepEqual(names.sort(), ['kenh', 'tat'].sort());
+    const kenh = command.options.find((option) => option.name === 'kenh');
+    assert.ok(!kenh.required, 'kenh là tuỳ chọn (bỏ trống để xem kênh hiện tại)');
   });
 
   it('/thoigian có option user tuỳ chọn, không bắt buộc', () => {

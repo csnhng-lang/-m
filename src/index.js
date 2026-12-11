@@ -18,6 +18,7 @@ import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from '.
 import { buildHelpEmbed, buildVoiceEventEmbed } from './embeds.js';
 import { GitHubClient } from './github.js';
 import { MAX_TARGETS_PER_MESSAGE, renderProfile } from './render.js';
+import { SettingsStore } from './settings.js';
 import { AccountStore, StoreError } from './store.js';
 import { VoiceTracker, planVoiceSync } from './voice.js';
 
@@ -86,12 +87,14 @@ export class AccountBot {
     this.cooldowns = new Map();
     // Luôn ghi nhận kênh thoại; VOICE_LOG=false chỉ tắt phần gửi thông báo ra kênh chat.
     this.voice = new VoiceTracker({ path: config.voiceLogPath, maxDays: config.voiceLogMaxDays });
+    this.settings = new SettingsStore({ path: config.settingsPath });
     this.ctx = {
       client: this.client,
       store: this.store,
       config,
       github: this.github,
       voice: this.voice,
+      settings: this.settings,
       logger: this.logger,
     };
     this.#wireEvents();
@@ -190,14 +193,16 @@ export class AccountBot {
       ((event.type === 'join' && this.config.voiceNotifyJoin) ||
         (event.type === 'leave' && this.config.voiceNotifyLeave) ||
         event.type === 'move');
-    if (!shouldNotify || !this.config.voiceLogChannelId) return;
+    // /kenhlog đặt kênh trong runtime; nếu chưa có thì dùng VOICE_LOG_CHANNEL_ID.
+    const logChannelId = this.settings?.get('voiceLogChannelId') ?? this.config.voiceLogChannelId ?? null;
+    if (!shouldNotify || !logChannelId) return;
 
     try {
       const channel =
-        this.client.channels.cache.get(String(this.config.voiceLogChannelId)) ??
-        (await this.client.channels.fetch(String(this.config.voiceLogChannelId)));
+        this.client.channels.cache.get(String(logChannelId)) ??
+        (await this.client.channels.fetch(String(logChannelId)));
       if (!channel?.isTextBased?.()) {
-        this.logger.warning(`VOICE_LOG_CHANNEL_ID=${this.config.voiceLogChannelId} không phải kênh chữ.`);
+        this.logger.warning(`Kênh thông báo ${logChannelId} không phải kênh chữ.`);
         return;
       }
       const embed = buildVoiceEventEmbed({
@@ -229,6 +234,15 @@ export class AccountBot {
 
   async start() {
     await this.store.load();
+    try {
+      await this.settings.load();
+      this.logger.info(`Cấu hình runtime: ${this.config.settingsPath}`);
+    } catch (error) {
+      this.logger.error(`Không nạp được cấu hình runtime: ${error.message} — /kenhlog sẽ không dùng được.`);
+      this.settings = null;
+      this.ctx.settings = null;
+    }
+
     if (this.voice) {
       try {
         await this.voice.load();
@@ -259,8 +273,8 @@ export class AccountBot {
     this.logger.info(`Đã đăng nhập: ${this.client.user.tag}`);
     const notifyState = !this.config.voiceNotifyEnabled
       ? 'TẮT (VOICE_LOG=false)'
-      : this.config.voiceLogChannelId
-        ? `tới kênh ${this.config.voiceLogChannelId}`
+      : (this.settings?.get('voiceLogChannelId') ?? this.config.voiceLogChannelId)
+        ? `tới kênh ${this.settings?.get('voiceLogChannelId') ?? this.config.voiceLogChannelId}`
         : 'TẮT — chưa đặt VOICE_LOG_CHANNEL_ID (dữ liệu vẫn được lưu)';
     this.logger.info(
       `Ghi nhận kênh thoại: LUÔN BẬT · file ${this.config.voiceLogPath} · thông báo: ${notifyState}` +

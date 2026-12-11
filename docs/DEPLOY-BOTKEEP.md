@@ -215,6 +215,16 @@ THOIGIAN_ALLOWED_IDS=1406151499066900652
 **Ghi nhận luôn bật** — không có cấu hình nào tắt được việc lưu giờ vào/ra.
 `VOICE_LOG=false` chỉ tắt phần gửi thông báo; dữ liệu vẫn được lưu.
 
+**Không muốn sửa panel?** Vào Discord gõ:
+
+```
+/kenhlog kenh:#log-thoai
+```
+
+Bot lưu lựa chọn vào `data/settings.json` và dùng ngay, không cần restart. Lệnh này dành cho
+ID trong `THOIGIAN_ALLOWED_IDS` hoặc người có quyền Quản lý server. `/kenhlog tat:true` để tắt
+thông báo (dữ liệu vẫn được lưu).
+
 **Ai được dùng `/thoigian`:** mặc định chỉ ID trong `THOIGIAN_ALLOWED_IDS`
 (mặc định `1406151499066900652`). Người khác gõ lệnh sẽ nhận
 *"Bạn không có quyền dùng lệnh này."* Đặt `THOIGIAN_ALLOWED_IDS=all` để mở cho mọi người,

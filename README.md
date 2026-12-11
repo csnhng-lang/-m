@@ -157,6 +157,8 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 /taikhoan list user:@user
 /thoigian                          # giờ vào/ra kênh thoại + tổng thời gian của bạn
 /thoigian user:@user               # của người khác (chỉ ID trong THOIGIAN_ALLOWED_IDS)
+/kenhlog kenh:#log-thoai           # đặt kênh nhận thông báo vào/ra thoại (không cần sửa panel)
+/kenhlog tat:true                  # tắt thông báo, vẫn lưu dữ liệu
 ```
 
 ---
@@ -182,7 +184,8 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 | `VOICE_LOG_MAX_DAYS` | `90` | Giữ lịch sử bao nhiêu ngày rồi tự dọn |
 | `VOICE_NOTIFY_JOIN` | `true` | Có gửi thông báo khi vào kênh |
 | `VOICE_NOTIFY_LEAVE` | `true` | Có gửi thông báo khi rời kênh |
-| `THOIGIAN_ALLOWED_IDS` | `1406151499066900652` | Ai được dùng `/thoigian` (nhiều ID cách nhau dấu phẩy, `all` = mọi người) |
+| `THOIGIAN_ALLOWED_IDS` | `1406151499066900652` | Ai được dùng `/thoigian` (nhiều ID cách nhau dấu phẩy, `all` = mọi người). Không cần đặt nếu dùng đúng ID mặc định |
+| `SETTINGS_PATH` | `data/settings.json` | Nơi lưu cấu hình đặt từ Discord (`/kenhlog`) |
 | `GITHUB_TOKEN` | *(trống)* | Token GitHub của bạn để tăng hạn mức API (60 → 5.000 req/giờ). Không bắt buộc |
 
 ---
@@ -280,6 +283,7 @@ python scripts/manage.py add --user 123456789012345678 --type steam --handle gab
 # Bản Node.js (chính)
 src/index.js         Vòng đời bot: intents, đăng ký lệnh, mention, cooldown, mã thoát
 src/voice.js         Ghi nhận ra/vào kênh thoại + định dạng giờ Việt Nam (sáng/trưa/chiều/tối/đêm)
+src/settings.js      Cấu hình runtime trong data/settings.json (kênh log do /kenhlog đặt)
 src/commands.js      Định nghĩa lệnh slash + xử lý interaction (whois/help/taikhoan/thoigian/menu)
 src/render.js        Ghép Discord + store + GitHub thành embed; kiểm tra quyền staff
 src/snapshot.js      Trích dữ liệu từ discord.js thành object thuần
