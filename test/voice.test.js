@@ -403,6 +403,31 @@ describe('embed kênh thoại', () => {
     assert.equal(embed.color, 0xfee75c);
   });
 
+  it('rời kênh khi thiếu phiên: vẫn hiện tên kênh và ghi rõ không rõ thời lượng', () => {
+    const fallback = {
+      channelId: '123456789012345678',
+      channelName: 'Phòng chung',
+      joinedAt: null,
+      leftAt: '2026-11-17T15:10:00Z',
+      durationSeconds: null,
+    };
+    const embed = buildVoiceEventEmbed({ type: 'leave', session: fallback, memberLabel: 'ngbt' }).toJSON();
+    const fields = Object.fromEntries(embed.fields.map((field) => [field.name, field.value]));
+    assert.equal(fields['Kênh đã rời'], '<#123456789012345678>');
+    assert.match(fields['Thời gian trong kênh'], /không rõ/);
+    assert.equal(fields['Vào lúc'], undefined, 'không bịa giờ vào');
+  });
+
+  it('ghi tên server trong footer để phân biệt nhiều máy chủ', () => {
+    const embed = buildVoiceEventEmbed({
+      type: 'join',
+      session,
+      memberLabel: 'Trung',
+      guildName: 'Bá khí',
+    }).toJSON();
+    assert.match(embed.footer.text, /server: Bá khí/);
+  });
+
   it('embed thống kê trong giới hạn Discord', () => {
     const summary = {
       today: { seconds: 3600, sessions: 2 },

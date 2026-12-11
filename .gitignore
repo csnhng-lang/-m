@@ -7,6 +7,7 @@
 data/accounts.json
 data/voice-log.json
 data/settings.json
+data/bot.lock
 
 # python
 __pycache__/

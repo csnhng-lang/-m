@@ -421,12 +421,20 @@ function channelLabel(session) {
  * Embed thông báo ra/vào kênh thoại, ghi rõ giờ Việt Nam (24h + cách nói "9 giờ 35 tối").
  * @param {{type: 'join'|'leave'|'move', session: object, previous?: object|null, memberLabel?: string}} input
  */
-export function buildVoiceEventEmbed({ type, session, previous = null, memberLabel = '' }) {
+export function buildVoiceEventEmbed({
+  type,
+  session,
+  previous = null,
+  memberLabel = '',
+  guildName = null,
+}) {
   const kind = VOICE_TITLES[type] ? type : 'join';
+  const when = session?.leftAt ?? session?.joinedAt ?? new Date();
+  const serverLabel = guildName ? ` · server: ${plainText(guildName, 60)}` : '';
   const embed = new EmbedBuilder()
     .setColor(VOICE_COLORS[kind])
     .setTitle(VOICE_TITLES[kind])
-    .setFooter({ text: `${formatVnDateLong(session?.joinedAt ?? new Date())} · giờ Việt Nam (UTC+7)` });
+    .setFooter({ text: `${formatVnDateLong(when)} · giờ Việt Nam (UTC+7)${serverLabel}` });
 
   if (memberLabel) embed.setDescription(plainText(memberLabel, 200));
 
@@ -440,7 +448,7 @@ export function buildVoiceEventEmbed({ type, session, previous = null, memberLab
 
   embed.addFields({ name: kind === 'leave' ? 'Kênh đã rời' : 'Kênh', value: channelLabel(session ?? previous), inline: true });
 
-  const joinedAt = session?.joinedAt ?? previous?.joinedAt;
+  const joinedAt = session?.joinedAt ?? previous?.joinedAt ?? null;
   if (joinedAt) {
     embed.addFields({
       name: 'Vào lúc',
@@ -457,7 +465,10 @@ export function buildVoiceEventEmbed({ type, session, previous = null, memberLab
     });
     embed.addFields({
       name: 'Thời gian trong kênh',
-      value: humanDurationSeconds(session.durationSeconds ?? 0),
+      value:
+        session.durationSeconds === null || session.durationSeconds === undefined
+          ? 'không rõ (bot không thấy lúc vào — ví dụ bot vừa khởi động lại)'
+          : humanDurationSeconds(session.durationSeconds),
       inline: false,
     });
   }

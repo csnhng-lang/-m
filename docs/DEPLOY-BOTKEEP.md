@@ -237,6 +237,21 @@ Bot cần quyền **View Channel** + **Send Messages** ở kênh đó (role củ
 `GUILD_VOICE_STATES` là intent **thường**, không nằm trong nhóm privileged —
 khác với MESSAGE CONTENT / SERVER MEMBERS. Bot tự khai báo khi `VOICE_LOG=true`.
 
+### Chống chạy trùng (thông báo bị gửi 2 lần)
+
+Bot tự tạo khoá `data/bot.lock`. Nếu khởi động mà đã có tiến trình khác đang giữ khoá, bot dừng
+ngay với mã thoát **6** và in PID của tiến trình kia. Đây là nguyên nhân phổ biến của:
+
+- mỗi lần ai vào kênh mà nhận **2 thông báo giống nhau**
+- thông báo "Rời kênh thoại" ghi **"không rõ"** kênh/thời lượng (phiên do tiến trình kia mở)
+
+Nếu chắc chắn không có bot nào khác: bấm **Kill** trên panel rồi **Start** lại.
+
+### Chỉ theo dõi một server
+
+Nếu bot ở nhiều server mà chỉ muốn nhận thông báo của một server, đặt `GUILD_ID=<ID server đó>`.
+Embed có ghi tên server ở footer để phân biệt.
+
 ### Thông báo trông như thế này
 
 ```

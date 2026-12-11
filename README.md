@@ -321,6 +321,8 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) chạy cả hai bộ
 |---|---|
 | **Bật lên rồi tắt ngay** | Chạy `npm run doctor -- --login` trong Console của panel — nó chỉ đúng lỗi. 3 nguyên nhân hay gặp: (1) thiếu `DISCORD_TOKEN` ở Environment, (2) chưa cài dependency → startup `bash start.sh` hoặc `npm ci && npm start`, (3) Node < 18 |
 | Log `Exit code: 2` + *Thiếu DISCORD_TOKEN* | Code chạy tốt, chỉ thiếu biến: tab Startup → Variables, hoặc tạo file `.env` ở thư mục gốc qua tab Files |
+| Mỗi lần vào kênh thoại nhận **2 thông báo trùng** | Có 2 tiến trình bot cùng chạy: bot mới chặn bằng `data/bot.lock`, khởi động sẽ báo `mã thoát 6` kèm PID. Kill rồi Start lại |
+| Thông báo "Rời kênh thoại" ghi **không rõ** | Phiên do tiến trình khác mở (xem dòng trên); hoặc bot vừa restart nên không thấy lúc vào |
 | Panel báo Offline dù đã bấm Start | Xem tab Console: nếu là `[cấu hình] Thiếu DISCORD_TOKEN` → thêm secret; nếu không có dòng nào → startup command/project root sai |
 | Log chỉ có `[1/5]…` rồi dừng | Thiếu cấu hình (thường là `DISCORD_TOKEN`) — xem dòng `[cấu hình]` ngay dưới |
 | Panel báo `startup command expects /package.json` | Server đang ở runtime Node nhưng thiếu `package.json` ở **project root** → chọn đúng root là thư mục có `package.json`, hoặc dùng bản Python với runtime Python |

@@ -18,6 +18,7 @@ import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from '.
 import { buildHelpEmbed, buildVoiceEventEmbed } from './embeds.js';
 import { GitHubClient } from './github.js';
 import { MAX_TARGETS_PER_MESSAGE, renderProfile } from './render.js';
+import { acquireLock } from './lock.js';
 import { SettingsStore } from './settings.js';
 import { AccountStore, StoreError } from './store.js';
 import { VoiceTracker, planVoiceSync } from './voice.js';
@@ -165,6 +166,7 @@ export class AccountBot {
       guildId: guild?.id ?? null,
       channelId: state?.channelId ?? null,
       channelName: channel?.name ?? null,
+      guildName: guild?.name ?? null,
       member: state?.member ?? null,
       isAfk: Boolean(channel && guild?.afkChannelId && channel.id === guild.afkChannelId),
     };
@@ -205,11 +207,25 @@ export class AccountBot {
         this.logger.warning(`Kênh thông báo ${logChannelId} không phải kênh chữ.`);
         return;
       }
+      // Không tìm thấy phiên (ví dụ tiến trình khác đã mở, hoặc bot vừa restart):
+      // vẫn dựng embed từ trạng thái "trước khi rời" để không hiện "không rõ".
+      const session =
+        event.session ??
+        (event.type === 'leave'
+          ? {
+              channelId: before.channelId,
+              channelName: before.channelName,
+              joinedAt: null,
+              leftAt: new Date().toISOString(),
+              durationSeconds: null,
+            }
+          : null);
       const embed = buildVoiceEventEmbed({
         type: event.type,
-        session: event.session,
+        session,
         previous: event.previous,
         memberLabel: member ? `${label} (${member.id})` : label,
+        guildName: after.guildName ?? before.guildName ?? null,
       });
       await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
     } catch (error) {
@@ -497,10 +513,24 @@ export async function main() {
     logger.info(`Nhận ${signal}, đang dừng...`);
     healthServer?.close();
     await bot.stop().catch(() => {});
+    releaseLock();
     process.exit(0);
   };
   process.on('SIGINT', () => void shutdown('SIGINT'));
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
+
+  // Chặn chạy 2 tiến trình cùng token (thông báo sẽ bị gửi trùng).
+  const lock = acquireLock(join(dirname(config.dataPath), 'bot.lock'));
+  if (!lock.ok) {
+    logger.error(
+      `Đã có tiến trình bot khác đang chạy (PID ${lock.owner?.pid ?? '?'}, từ ${lock.owner?.startedAt ?? '?'}). ` +
+        'Chạy 2 tiến trình cùng token sẽ làm thông báo bị gửi trùng và dữ liệu kênh thoại bị lẫn. ' +
+        'Nếu chắc chắn không có bot nào khác: dừng hẳn (Kill) rồi Start lại.',
+    );
+    return 6;
+  }
+  const releaseLock = () => lock.release();
+  process.on('exit', releaseLock);
 
   step(3, 5, 'đăng nhập Discord');
   try {
