@@ -65,6 +65,21 @@ function getInt(env, key, fallback, { minimum = 1 } = {}) {
   return value;
 }
 
+/**
+ * Discord ID (snowflake) LUÔN đọc dạng CHUỖI.
+ * Lý do: 1406151499066900652 > Number.MAX_SAFE_INTEGER (9007199254740991) nên Number() sẽ
+ * làm sai số (…652 thành …700) => gửi thông báo vào nhầm kênh hoặc không tìm thấy kênh.
+ */
+function getSnowflake(env, key, fallback = null) {
+  const raw = env[key];
+  if (raw === undefined || String(raw).trim() === '') return fallback;
+  const value = String(raw).trim();
+  if (!/^\d{5,25}$/.test(value)) {
+    throw new ConfigError(`${key} phải là ID số (snowflake) của Discord, nhận "${raw}"`);
+  }
+  return value;
+}
+
 function getFloat(env, key, fallback, { minimum = 0 } = {}) {
   const raw = env[key];
   if (raw === undefined || String(raw).trim() === '') return fallback;
@@ -176,12 +191,12 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
   return Object.freeze({
     tokenSource: tokenKey,
     token,
-    guildId: getInt(env, 'GUILD_ID', null),
+    guildId: getSnowflake(env, 'GUILD_ID'),
     mentionTrigger,
     commandPrefix,
     ephemeral: getBool(env, 'EPHEMERAL', false),
     cooldownSeconds: getFloat(env, 'COOLDOWN_SECONDS', 8),
-    privacyRoleId: getInt(env, 'PRIVACY_ROLE_ID', null),
+    privacyRoleId: getSnowflake(env, 'PRIVACY_ROLE_ID'),
     githubToken: String(env.GITHUB_TOKEN ?? '').trim() || null,
     githubEnrich: getBool(env, 'GITHUB_ENRICH', false),
     dataPath: String(env.DATA_PATH ?? DEFAULT_DATA_PATH).trim(),
@@ -190,7 +205,7 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     // Kênh thoại — luôn ghi nhận; VOICE_LOG=false chỉ tắt phần thông báo ra kênh chat
     voiceLogEnabled: true,
     voiceNotifyEnabled: getBool(env, 'VOICE_LOG', true),
-    voiceLogChannelId: getInt(env, 'VOICE_LOG_CHANNEL_ID', null),
+    voiceLogChannelId: getSnowflake(env, 'VOICE_LOG_CHANNEL_ID'),
     voiceLogPath: String(env.VOICE_LOG_PATH ?? 'data/voice-log.json').trim(),
     voiceLogMaxDays: getInt(env, 'VOICE_LOG_MAX_DAYS', 90),
     voiceNotifyJoin: getBool(env, 'VOICE_NOTIFY_JOIN', true),

@@ -113,6 +113,19 @@ describe('cấu hình kênh thoại', () => {
     assert.equal(config.voiceLogMaxDays, 90);
   });
 
+  it('ID lớn giữ nguyên từng chữ số (không bị làm tròn)', () => {
+    const config = fromEnv({
+      DISCORD_TOKEN: TOKEN,
+      VOICE_LOG_CHANNEL_ID: '1406151499066900652',
+      GUILD_ID: '1406151499066900652',
+      PRIVACY_ROLE_ID: '1406151499066900653',
+    });
+    assert.equal(config.voiceLogChannelId, '1406151499066900652');
+    assert.equal(config.guildId, '1406151499066900652');
+    assert.equal(config.privacyRoleId, '1406151499066900653');
+    assert.ok(!String(config.voiceLogChannelId).endsWith('700'), 'không được làm tròn số');
+  });
+
   it('đọc VOICE_LOG_CHANNEL_ID và đường dẫn riêng', () => {
     const config = fromEnv({
       DISCORD_TOKEN: TOKEN,
@@ -121,7 +134,7 @@ describe('cấu hình kênh thoại', () => {
       VOICE_LOG_MAX_DAYS: '30',
       VOICE_NOTIFY_JOIN: 'false',
     });
-    assert.equal(config.voiceLogChannelId, 123456789012345678);
+    assert.equal(config.voiceLogChannelId, '123456789012345678');
     assert.equal(config.voiceLogPath, '/data/voice.json');
     assert.equal(config.voiceLogMaxDays, 30);
     assert.equal(config.voiceNotifyJoin, false);
