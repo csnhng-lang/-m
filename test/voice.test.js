@@ -19,6 +19,7 @@ import {
   formatVnDateTime,
   formatVnTime,
   humanDurationSeconds,
+  planVoiceSync,
   startOfVnDay,
   timeOfDay,
   vnDayKey,
@@ -299,6 +300,72 @@ describe('VoiceTracker', () => {
     await tracker.load();
     assert.equal(tracker.size, 1);
     assert.equal(tracker.sessionsFor('u1')[0].id, 'new');
+  });
+});
+
+describe('planVoiceSync (nhận lại người đang trong kênh khi bot khởi động lại)', () => {
+  function fakeGuild({ id = '1', afkChannelId = 'afk', states = [] } = {}) {
+    return {
+      id,
+      afkChannelId,
+      voiceStates: { cache: new Map(states.map((state, index) => [String(index), state])) },
+    };
+  }
+
+  it('liệt kê người đang ở trong kênh, bỏ qua bot và kênh AFK', async () => {
+    const tracker = new VoiceTracker({ path: tempPath(), now: fixedClock('2026-11-17T14:00:00Z') });
+    await tracker.load();
+    const guild = fakeGuild({
+      states: [
+        { channelId: 'c1', channel: { name: 'Phòng chung' }, member: { id: 'u1', user: { bot: false } } },
+        { channelId: 'c2', channel: { name: 'Khác' }, member: { id: 'bot1', user: { bot: true } } },
+        { channelId: 'afk', channel: { name: 'AFK' }, member: { id: 'u2', user: { bot: false } } },
+        { channelId: null, member: { id: 'u3', user: { bot: false } } },
+      ],
+    });
+    const plan = planVoiceSync([guild], tracker);
+    assert.deepEqual(plan, [
+      { guildId: '1', userId: 'u1', channelId: 'c1', channelName: 'Phòng chung' },
+    ]);
+  });
+
+  it('bỏ qua người đã có phiên mở, và lọc theo GUILD_ID', async () => {
+    const tracker = new VoiceTracker({ path: tempPath(), now: fixedClock('2026-11-17T14:00:00Z') });
+    await tracker.load();
+    await tracker.recordJoin({ guildId: '1', userId: 'u1', channelId: 'c1' });
+
+    const guild1 = fakeGuild({
+      states: [{ channelId: 'c1', member: { id: 'u1', user: { bot: false } } }],
+    });
+    const guild2 = fakeGuild({
+      id: '2',
+      states: [{ channelId: 'cx', member: { id: 'u9', user: { bot: false } } }],
+    });
+
+    assert.deepEqual(planVoiceSync([guild1], tracker), []);
+    assert.deepEqual(planVoiceSync([guild1, guild2], tracker, '2'), [
+      { guildId: '2', userId: 'u9', channelId: 'cx', channelName: null },
+    ]);
+  });
+
+  it('sau khi sync, phiên đang mở được hiện trong thống kê', async () => {
+    const now = fixedClock('2026-11-17T14:00:00Z');
+    const tracker = new VoiceTracker({ path: tempPath(), now });
+    await tracker.load();
+    const plan = planVoiceSync(
+      [
+        fakeGuild({
+          states: [{ channelId: 'c1', member: { id: 'u1', user: { bot: false } } }],
+        }),
+      ],
+      tracker,
+    );
+    for (const item of plan) await tracker.recordJoin({ ...item, reason: 'sync' });
+    now.advance(15 * 60 * 1000);
+    const summary = tracker.summary('u1');
+    assert.ok(summary.open);
+    assert.equal(summary.open.startedBy, 'sync');
+    assert.ok(summary.startedAt);
   });
 });
 

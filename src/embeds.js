@@ -512,7 +512,21 @@ export function buildVoiceStatsEmbed({ label, summary }) {
   if (lines.length) {
     embed.addFields({ name: 'Phiên gần đây', value: fitText(lines.join('\n'), FIELD_VALUE_LIMIT), inline: false });
   } else {
-    embed.addFields({ name: 'Phiên gần đây', value: 'Chưa có dữ liệu.', inline: false });
+    embed.addFields({
+      name: 'Phiên gần đây',
+      value:
+        'Chưa có phiên nào. Bot chỉ ghi từ lúc được bật và chỉ tính khi có người **vào rồi rời** kênh thoại ' +
+        '(đang ở trong kênh thì chưa cộng).',
+      inline: false,
+    });
+  }
+
+  if (summary.startedAt) {
+    embed.addFields({
+      name: 'Bot bắt đầu ghi nhận',
+      value: `${formatVnTime(summary.startedAt)} — ${formatVnDateLong(summary.startedAt)}`,
+      inline: false,
+    });
   }
 
   return embed;

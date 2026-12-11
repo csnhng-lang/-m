@@ -137,6 +137,39 @@ export function startOfVnDay(date = new Date(), dayOffset = 0) {
   return utcMidnight - 7 * 3600 * 1000;
 }
 
+/**
+ * Liệt kê những người ĐANG ở trong kênh thoại mà kho chưa có phiên mở.
+ * Dùng sau khi bot khởi động lại: bot không nhận được event join cũ, nên phải "nhận lại".
+ *
+ * @param {Iterable<object>} guilds  mỗi phần tử: {id, afkChannelId, voiceStates: {cache: Map}}
+ * @param {VoiceTracker} tracker
+ * @param {string|null} onlyGuildId
+ */
+export function planVoiceSync(guilds, tracker, onlyGuildId = null) {
+  const plan = [];
+  for (const guild of guilds ?? []) {
+    if (!guild?.id) continue;
+    if (onlyGuildId && String(guild.id) !== String(onlyGuildId)) continue;
+    const states = guild.voiceStates?.cache;
+    if (!states) continue;
+    for (const state of states.values()) {
+      const member = state?.member ?? null;
+      if (!member?.id) continue;
+      if (member.user?.bot) continue;
+      if (!state.channelId) continue;
+      if (guild.afkChannelId && state.channelId === guild.afkChannelId) continue;
+      if (tracker.openSession(member.id, guild.id)) continue;
+      plan.push({
+        guildId: guild.id,
+        userId: member.id,
+        channelId: state.channelId,
+        channelName: state.channel?.name ?? null,
+      });
+    }
+  }
+  return plan;
+}
+
 // --------------------------------------------------------------------------- //
 // Kho phiên thoại
 // --------------------------------------------------------------------------- //
@@ -158,6 +191,7 @@ export class VoiceTracker {
     this.now = now;
     this.fs = fs ?? { mkdir, open, readFile, rename, unlink };
     this.lastError = null;
+    this.startedAt = this.now().toISOString();
   }
 
   // --- nạp / ghi --------------------------------------------------------- //
@@ -201,6 +235,7 @@ export class VoiceTracker {
         leftAt: item.leftAt ? String(item.leftAt) : null,
         durationSeconds: Number.isFinite(item.durationSeconds) ? Number(item.durationSeconds) : null,
         leftReason: item.leftReason ?? null,
+        startedBy: item.startedBy ?? null,
       }));
 
     // Phiên còn mở sau khi bot khởi động lại (mất event leave) => đóng lại, ghi rõ "không rõ giờ ra".
@@ -273,7 +308,7 @@ export class VoiceTracker {
     return null;
   }
 
-  async recordJoin({ guildId, userId, channelId, channelName }) {
+  async recordJoin({ guildId, userId, channelId, channelName, reason = null }) {
     const now = this.now();
     const session = {
       id: `${userId}-${now.getTime()}`,
@@ -285,6 +320,7 @@ export class VoiceTracker {
       leftAt: null,
       durationSeconds: null,
       leftReason: null,
+      startedBy: reason,
     };
     this.#sessions.push(session);
     this.prune();
@@ -406,6 +442,7 @@ export class VoiceTracker {
       all: this.totalFor(userId, { guildId }),
       recent: this.sessionsFor(userId, { limit: 8, guildId }),
       open,
+      startedAt: this.startedAt,
       now: now.toISOString(),
     };
   }

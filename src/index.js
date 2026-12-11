@@ -19,7 +19,7 @@ import { buildHelpEmbed, buildVoiceEventEmbed } from './embeds.js';
 import { GitHubClient } from './github.js';
 import { MAX_TARGETS_PER_MESSAGE, renderProfile } from './render.js';
 import { AccountStore, StoreError } from './store.js';
-import { VoiceTracker } from './voice.js';
+import { VoiceTracker, planVoiceSync } from './voice.js';
 
 const PREFIX_FOLLOW_CHARS = new Set([' ', '\n', '<']);
 
@@ -135,6 +135,25 @@ export class AccountBot {
     );
   }
 
+  /**
+   * Sau khi bot online: những ai ĐANG ở trong kênh thoại thì mở phiên cho họ.
+   * Không có bước này, người vào kênh từ trước khi bot restart sẽ không được tính.
+   */
+  async #syncVoiceStates() {
+    if (!this.voice) return;
+    try {
+      const plan = planVoiceSync(this.client.guilds.cache.values(), this.voice, this.config.guildId);
+      for (const item of plan) {
+        await this.voice.recordJoin({ ...item, reason: 'sync' });
+      }
+      if (plan.length) {
+        this.logger.info(`Voice log: nhận lại ${plan.length} người đang ở trong kênh thoại.`);
+      }
+    } catch (error) {
+      this.logger.warning(`Không đồng bộ được trạng thái kênh thoại: ${error.message}`);
+    }
+  }
+
   // --- kênh thoại ------------------------------------------------------- //
   #voiceSnapshot(state) {
     const channel = state?.channel ?? null;
@@ -224,6 +243,7 @@ export class AccountBot {
     }
     this.logger.info(`Đã nạp ${this.store.size} hồ sơ từ ${this.config.dataPath}`);
     await this.client.login(this.config.token);
+    await this.#syncVoiceStates();
     this.#startHeartbeat();
   }
 
@@ -236,6 +256,14 @@ export class AccountBot {
   // --- ready / đăng ký lệnh --------------------------------------------- //
   async #onReady() {
     this.logger.info(`Đã đăng nhập: ${this.client.user.tag}`);
+    if (this.voice) {
+      this.logger.info(
+        `Ghi nhận kênh thoại: BẬT · file ${this.config.voiceLogPath}` +
+          ` · thông báo tới ${this.config.voiceLogChannelId ?? '(chưa đặt VOICE_LOG_CHANNEL_ID — chỉ ghi file)'}`,
+      );
+    } else {
+      this.logger.warning('Ghi nhận kênh thoại: TẮT (VOICE_LOG=false).');
+    }
     if (this.config.mentionTrigger !== 'off') {
       this.logger.info(
         'Đang bật đọc nội dung tin nhắn — nhớ bật MESSAGE CONTENT INTENT trong Discord Developer Portal.',
