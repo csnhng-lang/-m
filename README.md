@@ -156,7 +156,7 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 /taikhoan note user:@user note:"Đã xác minh danh tính"
 /taikhoan list user:@user
 /thoigian                          # giờ vào/ra kênh thoại + tổng thời gian của bạn
-/thoigian user:@user               # của người khác (cần quyền Quản lý server)
+/thoigian user:@user               # của người khác (chỉ ID trong THOIGIAN_ALLOWED_IDS)
 ```
 
 ---
@@ -176,12 +176,13 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 | `LOG_LEVEL` | `INFO` | `DEBUG`/`INFO`/`WARNING`/`ERROR` |
 | `PRESENCE_INTENT` | `false` | Bật hiển thị online/hoạt động (phải bật intent ở Portal) |
 | `GITHUB_ENRICH` | `false` | Tra hồ sơ GitHub công khai cho tài khoản `type=github` |
-| `VOICE_LOG` | `true` | Bật ghi nhận ra/vào kênh thoại |
+| `VOICE_LOG` | `true` | `false` = chỉ lưu file, **không** gửi thông báo (ghi nhận luôn bật) |
 | `VOICE_LOG_CHANNEL_ID` | *(trống)* | ID kênh chữ để bot gửi thông báo ra/vào. Trống = chỉ ghi file |
 | `VOICE_LOG_PATH` | `data/voice-log.json` | Nơi lưu lịch sử kênh thoại |
 | `VOICE_LOG_MAX_DAYS` | `90` | Giữ lịch sử bao nhiêu ngày rồi tự dọn |
 | `VOICE_NOTIFY_JOIN` | `true` | Có gửi thông báo khi vào kênh |
 | `VOICE_NOTIFY_LEAVE` | `true` | Có gửi thông báo khi rời kênh |
+| `THOIGIAN_ALLOWED_IDS` | `1406151499066900652` | Ai được dùng `/thoigian` (nhiều ID cách nhau dấu phẩy, `all` = mọi người) |
 | `GITHUB_TOKEN` | *(trống)* | Token GitHub của bạn để tăng hạn mức API (60 → 5.000 req/giờ). Không bắt buộc |
 
 ---

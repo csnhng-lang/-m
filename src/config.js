@@ -78,6 +78,28 @@ function getFloat(env, key, fallback, { minimum = 0 } = {}) {
 export const TOKEN_KEYS = ['DISCORD_TOKEN', 'BOT_TOKEN', 'TOKEN'];
 
 /**
+ * Ai được dùng /thoigian. Mặc định chỉ chủ bot (ID bên dưới).
+ * Ghi đè bằng THOIGIAN_ALLOWED_IDS (nhiều ID cách nhau bằng dấu phẩy); để trống hẳn = mọi người.
+ */
+export const DEFAULT_THOIGIAN_ALLOWED_IDS = ['1406151499066900652'];
+
+function getIdList(env, key, fallback) {
+  const raw = env[key];
+  if (raw === undefined || String(raw).trim() === '') return fallback;
+  if (String(raw).trim().toLowerCase() === 'all') return null; // null = mọi người
+  const ids = String(raw)
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  for (const id of ids) {
+    if (!/^\d{5,25}$/.test(id)) {
+      throw new ConfigError(`${key} phải là danh sách ID số cách nhau bằng dấu phẩy, nhận "${id}"`);
+    }
+  }
+  return ids;
+}
+
+/**
  * Đọc token từ file, dùng khi panel không cho đặt biến môi trường và hay "ẩn" file .env.
  * Thứ tự thử: token.txt, token, DISCORD_TOKEN.txt, data/token.txt (ở cwd rồi tới thư mục gốc).
  */
@@ -165,13 +187,15 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     dataPath: String(env.DATA_PATH ?? DEFAULT_DATA_PATH).trim(),
     logLevel,
     presenceIntent: getBool(env, 'PRESENCE_INTENT', false),
-    // Kênh thoại
-    voiceLogEnabled: getBool(env, 'VOICE_LOG', true),
+    // Kênh thoại — luôn ghi nhận; VOICE_LOG=false chỉ tắt phần thông báo ra kênh chat
+    voiceLogEnabled: true,
+    voiceNotifyEnabled: getBool(env, 'VOICE_LOG', true),
     voiceLogChannelId: getInt(env, 'VOICE_LOG_CHANNEL_ID', null),
     voiceLogPath: String(env.VOICE_LOG_PATH ?? 'data/voice-log.json').trim(),
     voiceLogMaxDays: getInt(env, 'VOICE_LOG_MAX_DAYS', 90),
     voiceNotifyJoin: getBool(env, 'VOICE_NOTIFY_JOIN', true),
     voiceNotifyLeave: getBool(env, 'VOICE_NOTIFY_LEAVE', true),
+    voiceAllowedIds: getIdList(env, 'THOIGIAN_ALLOWED_IDS', DEFAULT_THOIGIAN_ALLOWED_IDS),
   });
 }
 
@@ -194,6 +218,8 @@ export function redactConfig(config) {
     logLevel: config.logLevel,
     presenceIntent: config.presenceIntent,
     voiceLogEnabled: config.voiceLogEnabled,
+    voiceNotifyEnabled: config.voiceNotifyEnabled,
+    voiceAllowedIds: config.voiceAllowedIds,
     voiceLogChannelId: config.voiceLogChannelId,
     voiceLogPath: config.voiceLogPath,
     voiceLogMaxDays: config.voiceLogMaxDays,

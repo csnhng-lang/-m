@@ -204,11 +204,21 @@ và lưu lịch sử để xem lại bằng `/thoigian`.
 2. Thêm vào Environment (hoặc `.env`):
 
 ```
-VOICE_LOG=true
 VOICE_LOG_CHANNEL_ID=123456789012345678
 VOICE_LOG_PATH=data/voice-log.json
 VOICE_LOG_MAX_DAYS=90
+VOICE_NOTIFY_JOIN=true
+VOICE_NOTIFY_LEAVE=true
+THOIGIAN_ALLOWED_IDS=1406151499066900652
 ```
+
+**Ghi nhận luôn bật** — không có cấu hình nào tắt được việc lưu giờ vào/ra.
+`VOICE_LOG=false` chỉ tắt phần gửi thông báo; dữ liệu vẫn được lưu.
+
+**Ai được dùng `/thoigian`:** mặc định chỉ ID trong `THOIGIAN_ALLOWED_IDS`
+(mặc định `1406151499066900652`). Người khác gõ lệnh sẽ nhận
+*"Bạn không có quyền dùng lệnh này."* Đặt `THOIGIAN_ALLOWED_IDS=all` để mở cho mọi người,
+hoặc nhiều ID cách nhau bằng dấu phẩy.
 
 Bot cần quyền **View Channel** + **Send Messages** ở kênh đó (role của bot đã có `Send Messages`).
 

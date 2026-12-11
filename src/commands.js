@@ -53,7 +53,7 @@ export function commandData() {
   const thoigian = guildOnly(
     new SlashCommandBuilder()
       .setName('thoigian')
-      .setDescription('Xem giờ vào/ra kênh thoại và tổng thời gian đã ở trong kênh')
+      .setDescription('Xem giờ vào/ra kênh thoại (chỉ dành cho quản trị viên)')
       .addUserOption((option) =>
         option.setName('user').setDescription('Xem của người khác (cần quyền Quản lý server)'),
       )
@@ -352,11 +352,23 @@ export async function handleVoiceStats(interaction, ctx) {
     return;
   }
 
+  // Chỉ những ID trong THOIGIAN_ALLOWED_IDS được dùng lệnh này (null = mọi người).
+  const allowed = ctx.config.voiceAllowedIds ?? null;
+  if (Array.isArray(allowed) && !allowed.includes(String(interaction.user.id))) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Bạn không có quyền dùng lệnh này.')],
+      ephemeral: true,
+    });
+    return;
+  }
+
   const target = interaction.options.getUser('user') ?? interaction.user;
   const ephemeral = interaction.options.getBoolean('rieng_tu') ?? ctx.config.ephemeral;
   const invoker = interaction.member ?? (await interaction.guild?.members.fetch(interaction.user.id).catch(() => null));
 
-  if (target.id !== interaction.user.id && !isStaffMember(invoker, ctx.config)) {
+  // Người trong whitelist xem được của bất kỳ ai; người khác chỉ xem của chính mình.
+  const whitelisted = !Array.isArray(allowed) || allowed.includes(String(interaction.user.id));
+  if (target.id !== interaction.user.id && !whitelisted && !isStaffMember(invoker, ctx.config)) {
     await interaction.reply({
       embeds: [
         buildErrorEmbed(

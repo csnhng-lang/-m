@@ -60,7 +60,8 @@ export function buildIntents(config) {
     GatewayIntentBits.GuildMessages,
   ];
   if (config.mentionTrigger !== 'off') intents.push(GatewayIntentBits.MessageContent);
-  if (config.voiceLogEnabled) intents.push(GatewayIntentBits.GuildVoiceStates);
+  // Kênh thoại luôn được theo dõi (intent thường, không cần bật ở Portal).
+  intents.push(GatewayIntentBits.GuildVoiceStates);
   if (config.presenceIntent) intents.push(GatewayIntentBits.GuildPresences);
   return intents;
 }
@@ -83,9 +84,8 @@ export class AccountBot {
     this.store = new AccountStore(config.dataPath);
     this.github = config.githubEnrich ? new GitHubClient({ token: config.githubToken }) : null;
     this.cooldowns = new Map();
-    this.voice = config.voiceLogEnabled
-      ? new VoiceTracker({ path: config.voiceLogPath, maxDays: config.voiceLogMaxDays })
-      : null;
+    // Luôn ghi nhận kênh thoại; VOICE_LOG=false chỉ tắt phần gửi thông báo ra kênh chat.
+    this.voice = new VoiceTracker({ path: config.voiceLogPath, maxDays: config.voiceLogMaxDays });
     this.ctx = {
       client: this.client,
       store: this.store,
@@ -186,9 +186,10 @@ export class AccountBot {
     );
 
     const shouldNotify =
-      (event.type === 'join' && this.config.voiceNotifyJoin) ||
-      (event.type === 'leave' && this.config.voiceNotifyLeave) ||
-      event.type === 'move';
+      this.config.voiceNotifyEnabled &&
+      ((event.type === 'join' && this.config.voiceNotifyJoin) ||
+        (event.type === 'leave' && this.config.voiceNotifyLeave) ||
+        event.type === 'move');
     if (!shouldNotify || !this.config.voiceLogChannelId) return;
 
     try {
@@ -256,14 +257,15 @@ export class AccountBot {
   // --- ready / đăng ký lệnh --------------------------------------------- //
   async #onReady() {
     this.logger.info(`Đã đăng nhập: ${this.client.user.tag}`);
-    if (this.voice) {
-      this.logger.info(
-        `Ghi nhận kênh thoại: BẬT · file ${this.config.voiceLogPath}` +
-          ` · thông báo tới ${this.config.voiceLogChannelId ?? '(chưa đặt VOICE_LOG_CHANNEL_ID — chỉ ghi file)'}`,
-      );
-    } else {
-      this.logger.warning('Ghi nhận kênh thoại: TẮT (VOICE_LOG=false).');
-    }
+    const notifyState = !this.config.voiceNotifyEnabled
+      ? 'TẮT (VOICE_LOG=false)'
+      : this.config.voiceLogChannelId
+        ? `tới kênh ${this.config.voiceLogChannelId}`
+        : 'TẮT — chưa đặt VOICE_LOG_CHANNEL_ID (dữ liệu vẫn được lưu)';
+    this.logger.info(
+      `Ghi nhận kênh thoại: LUÔN BẬT · file ${this.config.voiceLogPath} · thông báo: ${notifyState}` +
+        ` · /thoigian cho: ${this.config.voiceAllowedIds ? this.config.voiceAllowedIds.join(', ') : 'mọi người'}`,
+    );
     if (this.config.mentionTrigger !== 'off') {
       this.logger.info(
         'Đang bật đọc nội dung tin nhắn — nhớ bật MESSAGE CONTENT INTENT trong Discord Developer Portal.',

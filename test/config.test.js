@@ -128,9 +128,28 @@ describe('cấu hình kênh thoại', () => {
     assert.equal(config.voiceNotifyLeave, true);
   });
 
-  it('VOICE_LOG=false tắt hẳn tính năng', () => {
+  it('VOICE_LOG=false chỉ tắt thông báo, việc ghi dữ liệu luôn bật', () => {
     const config = fromEnv({ DISCORD_TOKEN: TOKEN, VOICE_LOG: 'false' });
-    assert.equal(config.voiceLogEnabled, false);
+    assert.equal(config.voiceLogEnabled, true, 'luôn ghi nhận');
+    assert.equal(config.voiceNotifyEnabled, false, 'không gửi thông báo');
+  });
+
+  it('/thoigian mặc định chỉ cho ID chủ bot', () => {
+    const config = fromEnv({ DISCORD_TOKEN: TOKEN });
+    assert.deepEqual(config.voiceAllowedIds, ['1406151499066900652']);
+  });
+
+  it('THOIGIAN_ALLOWED_IDS cho phép nhiều ID hoặc mở cho mọi người', () => {
+    const two = fromEnv({ DISCORD_TOKEN: TOKEN, THOIGIAN_ALLOWED_IDS: '111111111111111111, 222222222222222222' });
+    assert.deepEqual(two.voiceAllowedIds, ['111111111111111111', '222222222222222222']);
+
+    const everyone = fromEnv({ DISCORD_TOKEN: TOKEN, THOIGIAN_ALLOWED_IDS: 'all' });
+    assert.equal(everyone.voiceAllowedIds, null);
+
+    assert.throws(
+      () => fromEnv({ DISCORD_TOKEN: TOKEN, THOIGIAN_ALLOWED_IDS: 'abc' }),
+      ConfigError,
+    );
   });
 
   it('VOICE_LOG_CHANNEL_ID không phải số thì báo lỗi', () => {
