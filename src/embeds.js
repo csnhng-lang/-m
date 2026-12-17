@@ -506,6 +506,28 @@ export function buildVoiceEventEmbed({
   return embed;
 }
 
+/**
+ * Gắn / thay field "Lý do" trên một embed đã gửi (dùng khi quản trị viên sửa lý do).
+ * Nhận và trả về embed dạng JSON thuần để test được.
+ */
+export function withReasonField(embedData, reason, { updatedBy = null } = {}) {
+  const data = typeof embedData?.toJSON === 'function' ? embedData.toJSON() : { ...(embedData ?? {}) };
+  const text = plainText(reason ?? '', 300);
+  const fields = Array.isArray(data.fields) ? [...data.fields] : [];
+  const index = fields.findIndex((field) => field?.name === 'Lý do');
+
+  if (!text) {
+    if (index >= 0) fields.splice(index, 1);
+  } else {
+    const value = updatedBy ? `${text}\n— sửa bởi ${plainText(updatedBy, 100)}` : text;
+    const field = { name: 'Lý do', value, inline: false };
+    if (index >= 0) fields[index] = field;
+    else fields.splice(Math.min(1, fields.length), 0, field);
+  }
+
+  return { ...data, fields };
+}
+
 /** Embed thống kê thời gian trong kênh thoại của một người. */
 export function buildVoiceStatsEmbed({ label, summary }) {
   const embed = new EmbedBuilder()

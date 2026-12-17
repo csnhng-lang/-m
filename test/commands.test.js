@@ -10,11 +10,39 @@ const data = commandData();
 const byName = (name) => data.find((command) => command.name === name);
 
 describe('commandData', () => {
-  it('có đủ 6 lệnh', () => {
+  it('có đủ 8 lệnh', () => {
     assert.deepEqual(
       data.map((command) => command.name).sort(),
-      ['help', 'kenhlog', 'taikhoan', 'thoigian', 'whois', CONTEXT_MENU_NAME].sort(),
+      [
+        'chuyenkenh',
+        'help',
+        'kenhlog',
+        'ngatketnoi',
+        'taikhoan',
+        'thoigian',
+        'whois',
+        CONTEXT_MENU_NAME,
+      ].sort(),
     );
+  });
+
+  it('/ngatketnoi có user bắt buộc và ly_do tuỳ chọn', () => {
+    const command = byName('ngatketnoi');
+    assert.ok(command);
+    const user = command.options.find((option) => option.name === 'user');
+    assert.ok(user.required);
+    const reason = command.options.find((option) => option.name === 'ly_do');
+    assert.ok(reason);
+    assert.ok(!reason.required);
+    assert.equal(Number(command.default_member_permissions), Number(PermissionFlagsBits.MoveMembers));
+  });
+
+  it('/chuyenkenh cần user + kenh và có ly_do', () => {
+    const command = byName('chuyenkenh');
+    assert.ok(command);
+    const names = command.options.map((option) => option.name).sort();
+    assert.deepEqual(names, ['kenh', 'ly_do', 'user'].sort());
+    assert.ok(command.options.find((option) => option.name === 'kenh').required);
   });
 
   it('/kenhlog có option kenh (kênh chữ) và tat', () => {

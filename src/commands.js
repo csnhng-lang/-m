@@ -7,8 +7,11 @@ import {
   ApplicationCommandType,
   ContextMenuCommandBuilder,
   InteractionContextType,
+  ModalBuilder,
   PermissionFlagsBits,
   SlashCommandBuilder,
+  TextInputBuilder,
+  TextInputStyle,
 } from 'discord.js';
 
 import { createAccount, visibleAccounts } from './accounts.js';
@@ -18,6 +21,7 @@ import {
   buildHelpEmbed,
   buildSuccessEmbed,
   buildVoiceStatsEmbed,
+  withReasonField,
 } from './embeds.js';
 import { isStaffMember, renderProfile } from './render.js';
 import { ValidationError, fitText, sanitizeText } from './text.js';
@@ -72,6 +76,41 @@ export function commandData() {
       .addBooleanOption((option) =>
         option.setName('tat').setDescription('Tắt thông báo (chỉ lưu dữ liệu)'),
       ),
+  ).toJSON();
+
+  const ngatketnoi = guildOnly(
+    new SlashCommandBuilder()
+      .setName('ngatketnoi')
+      .setDescription('Ngắt kết nối một người khỏi kênh thoại (kèm lý do)')
+      .addUserOption((option) =>
+        option.setName('user').setDescription('Người cần ngắt kết nối').setRequired(true),
+      )
+      .addStringOption((option) =>
+        option
+          .setName('ly_do')
+          .setDescription('Lý do (sẽ hiện trong thông báo và Audit Log)')
+          .setMaxLength(300),
+      )
+      .setDefaultMemberPermissions(PermissionFlagsBits.MoveMembers),
+  ).toJSON();
+
+  const chuyenkenh = guildOnly(
+    new SlashCommandBuilder()
+      .setName('chuyenkenh')
+      .setDescription('Chuyển một người sang kênh thoại khác (kèm lý do)')
+      .addUserOption((option) =>
+        option.setName('user').setDescription('Người cần chuyển').setRequired(true),
+      )
+      .addChannelOption((option) =>
+        option.setName('kenh').setDescription('Kênh thoại đích').setRequired(true),
+      )
+      .addStringOption((option) =>
+        option
+          .setName('ly_do')
+          .setDescription('Lý do (sẽ hiện trong thông báo và Audit Log)')
+          .setMaxLength(300),
+      )
+      .setDefaultMemberPermissions(PermissionFlagsBits.MoveMembers),
   ).toJSON();
 
   const help = guildOnly(
@@ -153,7 +192,7 @@ export function commandData() {
     new ContextMenuCommandBuilder().setName(CONTEXT_MENU_NAME).setType(ApplicationCommandType.User),
   ).toJSON();
 
-  return [whois, help, taikhoan, thoigian, kenhlog, contextMenu];
+  return [whois, help, taikhoan, thoigian, kenhlog, ngatketnoi, chuyenkenh, contextMenu];
 }
 
 // --------------------------------------------------------------------------- //
@@ -470,10 +509,141 @@ export async function handleSetLogChannel(interaction, ctx) {
   });
 }
 
+/** `/ngatketnoi` — ngắt kết nối kèm lý do (lý do được ghi vào Audit Log của Discord). */
+export async function handleDisconnect(interaction, ctx) {
+  const target = interaction.options.getUser('user');
+  const reason = (interaction.options.getString('ly_do') ?? '').trim() || null;
+  const member = await interaction.guild?.members.fetch(target.id).catch(() => null);
+
+  if (!member?.voice?.channel) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Người này hiện không ở trong kênh thoại nào.')],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  const channelName = member.voice.channel.name;
+  await member.voice.disconnect(reason ?? undefined);
+  await interaction.reply({
+    embeds: [
+      buildSuccessEmbed(
+        `Đã ngắt kết nối **${sanitizeText(member.displayName ?? member.user.username, { maxLen: 80 })}** ` +
+          `khỏi **${sanitizeText(channelName, { maxLen: 80 })}**.` +
+          (reason ? `\nLý do: ${sanitizeText(reason, { maxLen: 300 })}` : '\nChưa ghi lý do — có thể sửa ở thông báo.'),
+      ),
+    ],
+    ephemeral: true,
+  });
+}
+
+/** `/chuyenkenh` — chuyển sang kênh thoại khác kèm lý do. */
+export async function handleMoveMember(interaction, ctx) {
+  const target = interaction.options.getUser('user');
+  const channel = interaction.options.getChannel('kenh');
+  const reason = (interaction.options.getString('ly_do') ?? '').trim() || null;
+
+  const member = await interaction.guild?.members.fetch(target.id).catch(() => null);
+  if (!member?.voice?.channel) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Người này hiện không ở trong kênh thoại nào.')],
+      ephemeral: true,
+    });
+    return;
+  }
+  if (channel?.isVoiceBased && !channel.isVoiceBased()) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Kênh đích phải là kênh thoại.')],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  await member.voice.setChannel(channel, reason ?? undefined);
+  await interaction.reply({
+    embeds: [
+      buildSuccessEmbed(
+        `Đã chuyển **${sanitizeText(member.displayName ?? member.user.username, { maxLen: 80 })}** ` +
+          `sang <#${channel.id}>.` +
+          (reason ? `\nLý do: ${sanitizeText(reason, { maxLen: 300 })}` : ''),
+      ),
+    ],
+    ephemeral: true,
+  });
+}
+
+/** Nút "Sửa lý do" trên thông báo kênh thoại -> mở modal. */
+export const VOICE_REASON_BUTTON = 'voice:reason';
+
+export async function handleVoiceReasonButton(interaction, ctx) {
+  const member = interaction.member;
+  const allowed = isStaffMember(member, ctx.config);
+  if (!allowed) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Chỉ quản trị viên được sửa lý do.')],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  const current = interaction.message?.embeds?.[0]?.fields?.find((field) => field.name === 'Lý do');
+  const modal = new ModalBuilder()
+    .setCustomId(`${VOICE_REASON_BUTTON}:submit`)
+    .setTitle('Sửa lý do ngắt kết nối')
+    .addComponents(
+      new TextInputBuilder()
+        .setCustomId('ly_do')
+        .setLabel('Lý do (bỏ trống để xoá)')
+        .setStyle(TextInputStyle.Paragraph)
+        .setMaxLength(300)
+        .setRequired(false)
+        .setValue(current?.value?.split('\n')[0] ?? ''),
+    );
+  await interaction.showModal(modal);
+}
+
+/** Nhận kết quả modal, cập nhật lại đúng thông báo đang hiện. */
+export async function handleVoiceReasonSubmit(interaction, ctx) {
+  if (!isStaffMember(interaction.member, ctx.config)) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Chỉ quản trị viên được sửa lý do.')],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  const reason = (interaction.fields.getTextInputValue('ly_do') ?? '').trim();
+  const original = interaction.message?.embeds?.[0];
+  if (!original) {
+    await interaction.reply({
+      embeds: [buildErrorEmbed('Không tìm thấy thông báo gốc để sửa.')],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  const updated = withReasonField(original.toJSON?.() ?? original, reason, {
+    updatedBy: interaction.user.username,
+  });
+  await interaction.message.edit({ embeds: [updated] });
+  await interaction.reply({
+    embeds: [buildSuccessEmbed(reason ? 'Đã cập nhật lý do.' : 'Đã xoá lý do.')],
+    ephemeral: true,
+  });
+}
+
 export async function handleInteraction(interaction, ctx) {
   try {
     if (interaction.isUserContextMenuCommand?.() && interaction.commandName === CONTEXT_MENU_NAME) {
       await handleContextMenu(interaction, ctx);
+      return;
+    }
+    if (interaction.isButton?.() && interaction.customId === VOICE_REASON_BUTTON) {
+      await handleVoiceReasonButton(interaction, ctx);
+      return;
+    }
+    if (interaction.isModalSubmit?.() && interaction.customId === `${VOICE_REASON_BUTTON}:submit`) {
+      await handleVoiceReasonSubmit(interaction, ctx);
       return;
     }
     if (!interaction.isChatInputCommand?.()) return;
@@ -493,6 +663,12 @@ export async function handleInteraction(interaction, ctx) {
         return;
       case 'kenhlog':
         await handleSetLogChannel(interaction, ctx);
+        return;
+      case 'ngatketnoi':
+        await handleDisconnect(interaction, ctx);
+        return;
+      case 'chuyenkenh':
+        await handleMoveMember(interaction, ctx);
         return;
       default:
         ctx.logger.warning(`Lệnh không xác định: ${interaction.commandName}`);

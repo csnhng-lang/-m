@@ -248,6 +248,18 @@ Discord không gửi kèm "ai đã làm" trong sự kiện thoại, nên bot đ�
 | Tự chuyển sang kênh khác | 🔀 Chuyển kênh thoại — ghi kênh cũ và kênh mới |
 | Bị chuyển sang kênh khác | ➡️ **Bị chuyển sang kênh thoại khác** — *Người thực hiện: … (ID)* |
 
+### Tự ghi / sửa lý do
+
+| Cách | Việc |
+|---|---|
+| `/ngatketnoi user:@ai_do ly_do:"ồn quá"` | Bot ngắt kết nối **và ghi lý do vào Audit Log** → thông báo có lý do |
+| `/chuyenkenh user:@ai_do kenh:#phong-2 ly_do:"..."` | Chuyển kênh kèm lý do |
+| Nút **✏️ Sửa lý do** trên thông báo | Mở hộp thoại để **sửa/xoá lý do** bất cứ lúc nào (quản trị viên) |
+
+Lệnh `/ngatketnoi`, `/chuyenkenh` cần quyền **Move Members** (Di chuyển thành viên) cho cả
+người dùng và bot. Lý do truyền qua API nên Discord tự ghi vào Audit Log — ai xem Audit Log
+cũng thấy lý do, không chỉ riêng bot.
+
 **Cần quyền `View Audit Log`** (bit 128) cho bot, nếu không bot vẫn hoạt động nhưng
 chỉ báo "tự rời / tự chuyển". Cách cấp nhanh: Server Settings → Roles → role của bot →
 bật **View Audit Log**. Hoặc mời lại bot bằng link có `permissions=85120`
