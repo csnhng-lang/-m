@@ -18,6 +18,7 @@ import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from '.
 import { buildHelpEmbed, buildVoiceEventEmbed } from './embeds.js';
 import { GitHubClient } from './github.js';
 import { MAX_TARGETS_PER_MESSAGE, renderProfile } from './render.js';
+import { VOICE_AUDIT, lookupVoiceAction } from './audit.js';
 import { acquireLock } from './lock.js';
 import { SettingsStore } from './settings.js';
 import { AccountStore, StoreError } from './store.js';
@@ -209,6 +210,29 @@ export class AccountBot {
       }
       // Không tìm thấy phiên (ví dụ tiến trình khác đã mở, hoặc bot vừa restart):
       // vẫn dựng embed từ trạng thái "trước khi rời" để không hiện "không rõ".
+      // Biết ai ngắt kết nối / chuyển kênh (chỉ Audit Log mới có thông tin này).
+      let moderator = null;
+      if (event.type === 'leave') {
+        moderator = await lookupVoiceAction(newState?.guild ?? oldState?.guild, {
+          userId: member?.id,
+          action: VOICE_AUDIT.MemberDisconnect,
+          logger: this.logger,
+        });
+      } else if (event.type === 'move') {
+        moderator = await lookupVoiceAction(newState?.guild ?? oldState?.guild, {
+          userId: member?.id,
+          action: VOICE_AUDIT.MemberMove,
+          logger: this.logger,
+        });
+      }
+
+      // Ngắt kết nối / bị chuyển bởi người khác => đổi tiêu đề cho rõ.
+      let embedType = event.type;
+      if (moderator?.executorId) {
+        if (event.type === 'leave') embedType = 'disconnect';
+        else if (event.type === 'move') embedType = 'moved';
+      }
+
       const session =
         event.session ??
         (event.type === 'leave'
@@ -221,11 +245,12 @@ export class AccountBot {
             }
           : null);
       const embed = buildVoiceEventEmbed({
-        type: event.type,
+        type: embedType,
         session,
         previous: event.previous,
         memberLabel: member ? `${label} (${member.id})` : label,
         guildName: after.guildName ?? before.guildName ?? null,
+        moderator,
       });
       await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
     } catch (error) {

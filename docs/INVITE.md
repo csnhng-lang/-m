@@ -24,7 +24,7 @@ Sau khi tick `bot`, danh sách quyền hiện ra bên dưới. Chỉ cần:
 | **Embed Links** (Nhúng liên kết) | 16384 | Gửi thẻ hồ sơ dạng **embed** — thiếu quyền này bot sẽ không gửi được gì |
 | **Read Message History** (Đọc lịch sử tin nhắn) | 65536 | Trả lời (reply) và hiển thị ngữ cảnh ổn định |
 
-**Tổng bit = `84992`.**
+**Tổng bit = `84992`** (thêm `128` = View Audit Log → **`85120`** nếu muốn bot báo ai ngắt/chuyển kênh thoại).
 
 ❌ **Không** tick: `Administrator`, `Manage Server`, `Manage Roles`, `Manage Messages`, `Mention @everyone/Here`, `Attach Files`, `Connect`/`Speak` (voice), `Kick/Ban Members`. Bot này không cần bất kỳ quyền quản trị nào — cấp thừa chỉ tăng rủi ro.
 
@@ -33,13 +33,13 @@ Sau khi tick `bot`, danh sách quyền hiện ra bên dưới. Chỉ cần:
 Với `client_id` trong ảnh của bạn (`1572129077446578218`):
 
 ```
-https://discord.com/api/oauth2/authorize?client_id=1572129077446578218&permissions=84992&scope=bot%20applications.commands
+https://discord.com/api/oauth2/authorize?client_id=1572129077446578218&permissions=85120&scope=bot%20applications.commands
 ```
 
 Mẫu chung (thay `YOUR_APP_ID` bằng **Application ID** ở đầu trang OAuth2):
 
 ```
-https://discord.com/api/oauth2/authorize?client_id=YOUR_APP_ID&permissions=84992&scope=bot%20applications.commands
+https://discord.com/api/oauth2/authorize?client_id=YOUR_APP_ID&permissions=85120&scope=bot%20applications.commands
 ```
 
 Mở link → chọn server → **Authorize** → nhập captcha nếu có. Sau khi thêm, bot hiện trong danh sách thành viên với trạng thái offline cho tới khi bạn chạy `python bot.py`.
@@ -68,6 +68,7 @@ Cùng tab **Bot**, kiểm tra thêm:
 ```
 [ ] tick scope: bot + applications.commands
 [ ] quyền: View Channels, Send Messages, Embed Links, Read Message History  (= 84992)
+[ ] (tuỳ chọn) View Audit Log (= 128) — để báo ai ngắt kết nối / chuyển kênh thoại
 [ ] tab Bot: MESSAGE CONTENT INTENT = ON
 [ ] tab Bot: SERVER MEMBERS INTENT = ON
 [ ] tab Bot: Requires OAuth2 Code Grant = OFF
@@ -120,7 +121,7 @@ Portal của Discord dùng chữ **"máy khách"** cho *client*. Bảng dưới 
 | Embed Links | **Nhúng liên kết** | 16384 | Gửi embed hồ sơ (thiếu là không trả lời được) |
 | Read Message History | **Đọc lịch sử tin nhắn** | 65536 | Reply, giữ ngữ cảnh |
 
-Tổng bit: **84992**.
+Tổng bit: **84992** (hoặc **85120** nếu bật View Audit Log).
 
 ### 7.3 Quyền KHÔNG tick
 

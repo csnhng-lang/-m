@@ -124,11 +124,12 @@ docker build -f Dockerfile -t account-bot-py .       # bản Python
    - ✅ Kênh thoại **không cần** intent đặc biệt: `GUILD_VOICE_STATES` là intent thường, bot tự bật.
    - **Requires OAuth2 Code Grant** phải **TẮT**.
 4. Tab **OAuth2 → URL Generator**: scope `bot` + `applications.commands`, quyền
-   `View Channels`, `Send Messages`, `Embed Links`, `Read Message History` (= **84992**).
+   `View Channels`, `Send Messages`, `Embed Links`, `Read Message History` (= **84992**),
+   và **View Audit Log** (= `128`) nếu dùng thông báo "bị ngắt kết nối / bị chuyển kênh" → tổng **85120**.
 5. Mời bot bằng link mẫu (thay `YOUR_APP_ID`):
 
 ```
-https://discord.com/api/oauth2/authorize?client_id=YOUR_APP_ID&permissions=84992&scope=bot%20applications.commands
+https://discord.com/api/oauth2/authorize?client_id=1572129077446578218&permissions=85120&scope=bot%20applications.commands
 ```
 
 6. (Khuyến nghị) Điền `GUILD_ID` để lệnh slash hiện ngay thay vì chờ tới 1 giờ.

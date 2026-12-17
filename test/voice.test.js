@@ -428,6 +428,52 @@ describe('embed kênh thoại', () => {
     assert.match(embed.footer.text, /server: Bá khí/);
   });
 
+  it('bị ngắt kết nối: tiêu đề riêng + ghi người thực hiện', () => {
+    const embed = buildVoiceEventEmbed({
+      type: 'disconnect',
+      session: { ...session, leftAt: '2026-11-17T15:10:00Z', durationSeconds: 2100 },
+      memberLabel: 'ngbt (1406…)',
+      guildName: 'Bá khí',
+      moderator: { executorId: '999', executorName: 'Quản trị', reason: 'ồn ào quá' },
+    }).toJSON();
+    assert.match(embed.title, /Bị ngắt kết nối/);
+    const fields = Object.fromEntries(embed.fields.map((f) => [f.name, f.value]));
+    assert.match(fields['Người thực hiện'], /Quản trị \(999\)/);
+    assert.equal(fields['Lý do'], 'ồn ào quá');
+    assert.equal(fields['Kênh bị ngắt'], '<#123456789012345678>');
+    assert.equal(embed.color, 0x9b59b6);
+  });
+
+  it('bị chuyển kênh: tiêu đề riêng, có kênh cũ và kênh mới', () => {
+    const previous = {
+      channelId: '999',
+      joinedAt: '2026-11-17T13:00:00Z',
+      leftAt: '2026-11-17T13:05:00Z',
+      durationSeconds: 300,
+    };
+    const embed = buildVoiceEventEmbed({
+      type: 'moved',
+      session,
+      previous,
+      memberLabel: 'ngbt',
+      moderator: { executorId: '999', executorName: 'Quản trị' },
+    }).toJSON();
+    assert.match(embed.title, /Bị chuyển sang kênh thoại khác/);
+    const names = embed.fields.map((f) => f.name);
+    assert.ok(names.includes('Từ kênh'));
+    assert.ok(names.includes('Người thực hiện'));
+    const fields = Object.fromEntries(embed.fields.map((f) => [f.name, f.value]));
+    assert.equal(fields['Thời gian ở kênh cũ'], '5 phút', 'lấy thời lượng của kênh cũ');
+    assert.equal(embed.color, 0xfee75c);
+  });
+
+  it('tự rời kênh thì ghi rõ "Tự rời kênh", không có người thực hiện', () => {
+    const embed = buildVoiceEventEmbed({ type: 'leave', session, memberLabel: 'ngbt' }).toJSON();
+    const fields = Object.fromEntries(embed.fields.map((f) => [f.name, f.value]));
+    assert.equal(fields['Hình thức'], 'Tự rời kênh');
+    assert.equal(fields['Người thực hiện'], undefined);
+  });
+
   it('embed thống kê trong giới hạn Discord', () => {
     const summary = {
       today: { seconds: 3600, sessions: 2 },

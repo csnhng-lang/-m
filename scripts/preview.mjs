@@ -142,6 +142,27 @@ function main() {
       ['VÀO KÊNH THOẠI', buildVoiceEventEmbed({ type: 'join', session, memberLabel: 'Trung (123456789)' })],
       ['RỜI KÊNH THOẠI', buildVoiceEventEmbed({ type: 'leave', session, memberLabel: 'Trung (123456789)' })],
       [
+        'BỊ NGẮT KẾT NỐI (cần quyền View Audit Log)',
+        buildVoiceEventEmbed({
+          type: 'disconnect',
+          session,
+          memberLabel: 'Trung (123456789)',
+          guildName: 'Bá khí',
+          moderator: { executorId: '999999999', executorName: 'Quản trị', reason: 'ồn quá' },
+        }),
+      ],
+      [
+        'BỊ CHUYỂN KÊNH',
+        buildVoiceEventEmbed({
+          type: 'moved',
+          session,
+          previous: { ...session, channelId: '111111111111111111', durationSeconds: 600 },
+          memberLabel: 'Trung (123456789)',
+          guildName: 'Bá khí',
+          moderator: { executorId: '999999999', executorName: 'Quản trị' },
+        }),
+      ],
+      [
         'THỐNG KÊ /thoigian',
         buildVoiceStatsEmbed({
           label: 'Của bạn',

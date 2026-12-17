@@ -25,6 +25,7 @@ export const OK_COLOR = 0x57f287;
 export const VOICE_JOIN_COLOR = 0x57f287;
 export const VOICE_LEAVE_COLOR = 0xed4245;
 export const VOICE_MOVE_COLOR = 0xfee75c;
+export const VOICE_DISCONNECT_COLOR = 0x9b59b6;
 export const ERROR_COLOR = 0xed4245;
 
 export const FIELD_VALUE_LIMIT = 1024;
@@ -404,12 +405,16 @@ const VOICE_TITLES = {
   join: '🔊 Vào kênh thoại',
   leave: '🔈 Rời kênh thoại',
   move: '🔀 Chuyển kênh thoại',
+  disconnect: '🔇 Bị ngắt kết nối khỏi kênh thoại',
+  moved: '➡️ Bị chuyển sang kênh thoại khác',
 };
 
 const VOICE_COLORS = {
   join: VOICE_JOIN_COLOR,
   leave: VOICE_LEAVE_COLOR,
   move: VOICE_MOVE_COLOR,
+  disconnect: VOICE_DISCONNECT_COLOR,
+  moved: VOICE_MOVE_COLOR,
 };
 
 function channelLabel(session) {
@@ -427,8 +432,10 @@ export function buildVoiceEventEmbed({
   previous = null,
   memberLabel = '',
   guildName = null,
+  moderator = null,
 }) {
   const kind = VOICE_TITLES[type] ? type : 'join';
+  const byOther = Boolean(moderator?.executorId);
   const when = session?.leftAt ?? session?.joinedAt ?? new Date();
   const serverLabel = guildName ? ` · server: ${plainText(guildName, 60)}` : '';
   const embed = new EmbedBuilder()
@@ -438,7 +445,19 @@ export function buildVoiceEventEmbed({
 
   if (memberLabel) embed.setDescription(plainText(memberLabel, 200));
 
-  if (kind === 'move' && previous) {
+  if (byOther) {
+    const verb = kind === 'disconnect' || kind === 'moved' ? 'do' : 'được thực hiện bởi';
+    embed.addFields({
+      name: 'Người thực hiện',
+      value: `${plainText(moderator.executorName ?? 'không rõ tên', 100)} (${moderator.executorId}) — ${verb} quản trị viên`,
+      inline: false,
+    });
+    if (moderator.reason) {
+      embed.addFields({ name: 'Lý do', value: plainText(moderator.reason, 300), inline: false });
+    }
+  }
+
+  if ((kind === 'move' || kind === 'moved') && previous) {
     embed.addFields({
       name: 'Từ kênh',
       value: channelLabel(previous),
@@ -446,9 +465,15 @@ export function buildVoiceEventEmbed({
     });
   }
 
-  embed.addFields({ name: kind === 'leave' ? 'Kênh đã rời' : 'Kênh', value: channelLabel(session ?? previous), inline: true });
+  const leftTitle =
+    kind === 'leave' ? 'Kênh đã rời' : kind === 'disconnect' ? 'Kênh bị ngắt' : 'Kênh';
+  embed.addFields({ name: leftTitle, value: channelLabel(session ?? previous), inline: true });
 
-  const joinedAt = session?.joinedAt ?? previous?.joinedAt ?? null;
+  // Với chuyển kênh: mốc thời gian cần lấy của KÊNH CŨ (phiên vừa đóng).
+  const isMoveKind = kind === 'move' || kind === 'moved';
+  const timing = isMoveKind ? (previous ?? session) : (session ?? previous);
+
+  const joinedAt = timing?.joinedAt ?? null;
   if (joinedAt) {
     embed.addFields({
       name: 'Vào lúc',
@@ -457,18 +482,23 @@ export function buildVoiceEventEmbed({
     });
   }
 
-  if (kind !== 'join' && session?.leftAt) {
+  if (kind === 'leave' && !byOther) {
+    embed.addFields({ name: 'Hình thức', value: 'Tự rời kênh', inline: false });
+  }
+
+  if (kind !== 'join' && timing?.leftAt) {
     embed.addFields({
       name: 'Ra lúc',
-      value: formatVnTime(session.leftAt),
+      value: formatVnTime(timing.leftAt),
       inline: false,
     });
+    const seconds = timing.durationSeconds;
     embed.addFields({
-      name: 'Thời gian trong kênh',
+      name: isMoveKind ? 'Thời gian ở kênh cũ' : 'Thời gian trong kênh',
       value:
-        session.durationSeconds === null || session.durationSeconds === undefined
+        seconds === null || seconds === undefined
           ? 'không rõ (bot không thấy lúc vào — ví dụ bot vừa khởi động lại)'
-          : humanDurationSeconds(session.durationSeconds),
+          : humanDurationSeconds(seconds),
       inline: false,
     });
   }

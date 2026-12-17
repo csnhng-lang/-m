@@ -237,6 +237,22 @@ Bot cần quyền **View Channel** + **Send Messages** ở kênh đó (role củ
 `GUILD_VOICE_STATES` là intent **thường**, không nằm trong nhóm privileged —
 khác với MESSAGE CONTENT / SERVER MEMBERS. Bot tự khai báo khi `VOICE_LOG=true`.
 
+### Bị ngắt kết nối / bị chuyển kênh
+
+Discord không gửi kèm "ai đã làm" trong sự kiện thoại, nên bot đọc **Audit Log**:
+
+| Việc xảy ra | Thông báo |
+|---|---|
+| Người tự rời kênh | 🔈 Rời kênh thoại — *Hình thức: Tự rời kênh* |
+| Bị quản trị viên ngắt kết nối | 🔇 **Bị ngắt kết nối khỏi kênh thoại** — *Người thực hiện: … (ID)*, có lý do nếu có |
+| Tự chuyển sang kênh khác | 🔀 Chuyển kênh thoại — ghi kênh cũ và kênh mới |
+| Bị chuyển sang kênh khác | ➡️ **Bị chuyển sang kênh thoại khác** — *Người thực hiện: … (ID)* |
+
+**Cần quyền `View Audit Log`** (bit 128) cho bot, nếu không bot vẫn hoạt động nhưng
+chỉ báo "tự rời / tự chuyển". Cách cấp nhanh: Server Settings → Roles → role của bot →
+bật **View Audit Log**. Hoặc mời lại bot bằng link có `permissions=85120`
+(xem `docs/INVITE.md`).
+
 ### Chống chạy trùng (thông báo bị gửi 2 lần)
 
 Bot tự tạo khoá `data/bot.lock`. Nếu khởi động mà đã có tiến trình khác đang giữ khoá, bot dừng
