@@ -257,7 +257,7 @@ sự kiện thoại tương ứng. Kết quả:
 ```
 🔇 Bị ngắt kết nối khỏi kênh thoại
 ngbt (1414221797955469422)
-Người thực hiện: @Trung — dùng lệnh /ngatketnoi
+Người thực hiện: @Trung
 Lý do: ồn quá
 Kênh bị ngắt: #Box Sét ➤ ngủ
 Vào lúc: 22:42 (10 giờ 42 tối)
@@ -266,16 +266,15 @@ Ra lúc: 22:55 (10 giờ 55 tối)
 Thời gian trong kênh: 13 phút
 ```
 
-Nếu người bị ngắt bởi **thành viên khác không qua bot** (dùng menu Discord), bot mới quay sang
-đọc Audit Log và ghi chú `— theo Audit Log`.
+Nếu người bị ngắt bởi **thành viên khác không qua bot** (dùng menu Discord), bot quay sang đọc
+Audit Log — vẫn hiện đúng người thực hiện, chỉ không có lý do (Discord không lưu lý do ở thao tác thủ công).
 
-### Tự ghi / sửa lý do
+### Ghi lý do khi ngắt
 
 | Cách | Việc |
 |---|---|
 | `/ngatketnoi user:@ai_do ly_do:"ồn quá"` | Bot ngắt kết nối **và ghi lý do vào Audit Log** → thông báo có lý do |
 | `/chuyenkenh user:@ai_do kenh:#phong-2 ly_do:"..."` | Chuyển kênh kèm lý do |
-| Nút **✏️ Sửa lý do** trên thông báo | Mở hộp thoại để **sửa/xoá lý do** bất cứ lúc nào (quản trị viên) |
 
 Lệnh `/ngatketnoi`, `/chuyenkenh` cần quyền **Move Members** (Di chuyển thành viên) cho cả
 người dùng và bot. **Bot không ngắt được người có vai trò cao hơn hoặc bằng vai trò của bot** —

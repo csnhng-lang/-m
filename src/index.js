@@ -11,18 +11,9 @@ import { createServer } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
-  ActionRowBuilder,
-  ActivityType,
-  ButtonBuilder,
-  ButtonStyle,
-  Client,
-  Events,
-  GatewayIntentBits,
-  MessageType,
-} from 'discord.js';
+import { ActivityType, Client, Events, GatewayIntentBits, MessageType } from 'discord.js';
 
-import { CONTEXT_MENU_NAME, VOICE_REASON_BUTTON, commandData, handleInteraction } from './commands.js';
+import { CONTEXT_MENU_NAME, commandData, handleInteraction } from './commands.js';
 import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from './config.js';
 import { buildHelpEmbed, buildVoiceEventEmbed } from './embeds.js';
 import { GitHubClient } from './github.js';
@@ -278,21 +269,7 @@ export class AccountBot {
         guildName: after.guildName ?? before.guildName ?? null,
         moderator,
       });
-      // Nút cho phép quản trị viên sửa lý do ngay trên thông báo.
-      const needsReasonButton = embedType === 'disconnect' || embedType === 'moved';
-      const payload = { embeds: [embed], allowedMentions: { parse: [] } };
-      if (needsReasonButton) {
-        payload.components = [
-          new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-              .setCustomId(VOICE_REASON_BUTTON)
-              .setLabel('Sửa lý do')
-              .setEmoji('✏️')
-              .setStyle(ButtonStyle.Secondary),
-          ),
-        ];
-      }
-      await channel.send(payload);
+      await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
     } catch (error) {
       this.logger.error(`Không gửi được thông báo kênh thoại: ${error.message}`);
     }
@@ -340,6 +317,8 @@ export class AccountBot {
     this.logger.info(`Đã nạp ${this.store.size} hồ sơ từ ${this.config.dataPath}`);
     await this.client.login(this.config.token);
     await this.#syncVoiceStates();
+    // Thử lại một lần sau 15 giây: lúc mới ready, cache kênh thoại có thể chưa đủ.
+    setTimeout(() => void this.#syncVoiceStates(), 15000).unref?.();
     this.#startHeartbeat();
   }
 

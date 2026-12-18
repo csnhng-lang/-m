@@ -446,14 +446,10 @@ export function buildVoiceEventEmbed({
   if (memberLabel) embed.setDescription(plainText(memberLabel, 200));
 
   if (byOther) {
-    const who = `<@${moderator.executorId}>`;
-    const name = moderator.executorName ? ` ${plainText(moderator.executorName, 100)}` : '';
-    const source = moderator.viaCommand
-      ? `dùng lệnh ${moderator.commandName ?? '/ngatketnoi'}`
-      : 'theo Audit Log';
+    // Chỉ hiện mention: Discord đã render sẵn tên, thêm tên nữa sẽ bị lặp.
     embed.addFields({
       name: 'Người thực hiện',
-      value: `${who}${name}\n— ${source}`,
+      value: `<@${moderator.executorId}>`,
       inline: false,
     });
     if (moderator.reason) {
@@ -508,28 +504,6 @@ export function buildVoiceEventEmbed({
   }
 
   return embed;
-}
-
-/**
- * Gắn / thay field "Lý do" trên một embed đã gửi (dùng khi quản trị viên sửa lý do).
- * Nhận và trả về embed dạng JSON thuần để test được.
- */
-export function withReasonField(embedData, reason, { updatedBy = null } = {}) {
-  const data = typeof embedData?.toJSON === 'function' ? embedData.toJSON() : { ...(embedData ?? {}) };
-  const text = plainText(reason ?? '', 300);
-  const fields = Array.isArray(data.fields) ? [...data.fields] : [];
-  const index = fields.findIndex((field) => field?.name === 'Lý do');
-
-  if (!text) {
-    if (index >= 0) fields.splice(index, 1);
-  } else {
-    const value = updatedBy ? `${text}\n— sửa bởi ${plainText(updatedBy, 100)}` : text;
-    const field = { name: 'Lý do', value, inline: false };
-    if (index >= 0) fields[index] = field;
-    else fields.splice(Math.min(1, fields.length), 0, field);
-  }
-
-  return { ...data, fields };
 }
 
 /** Embed thống kê thời gian trong kênh thoại của một người. */

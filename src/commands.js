@@ -7,11 +7,8 @@ import {
   ApplicationCommandType,
   ContextMenuCommandBuilder,
   InteractionContextType,
-  ModalBuilder,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  TextInputBuilder,
-  TextInputStyle,
 } from 'discord.js';
 
 import { createAccount, visibleAccounts } from './accounts.js';
@@ -21,7 +18,6 @@ import {
   buildHelpEmbed,
   buildSuccessEmbed,
   buildVoiceStatsEmbed,
-  withReasonField,
 } from './embeds.js';
 import { describeDiscordError } from './errors.js';
 import { isStaffMember, renderProfile } from './render.js';
@@ -618,78 +614,10 @@ export async function handleMoveMember(interaction, ctx) {
   });
 }
 
-/** Nút "Sửa lý do" trên thông báo kênh thoại -> mở modal. */
-export const VOICE_REASON_BUTTON = 'voice:reason';
-
-export async function handleVoiceReasonButton(interaction, ctx) {
-  const member = interaction.member;
-  const allowed = isStaffMember(member, ctx.config);
-  if (!allowed) {
-    await interaction.reply({
-      embeds: [buildErrorEmbed('Chỉ quản trị viên được sửa lý do.')],
-      ephemeral: true,
-    });
-    return;
-  }
-
-  const current = interaction.message?.embeds?.[0]?.fields?.find((field) => field.name === 'Lý do');
-  const modal = new ModalBuilder()
-    .setCustomId(`${VOICE_REASON_BUTTON}:submit`)
-    .setTitle('Sửa lý do ngắt kết nối')
-    .addComponents(
-      new TextInputBuilder()
-        .setCustomId('ly_do')
-        .setLabel('Lý do (bỏ trống để xoá)')
-        .setStyle(TextInputStyle.Paragraph)
-        .setMaxLength(300)
-        .setRequired(false)
-        .setValue(current?.value?.split('\n')[0] ?? ''),
-    );
-  await interaction.showModal(modal);
-}
-
-/** Nhận kết quả modal, cập nhật lại đúng thông báo đang hiện. */
-export async function handleVoiceReasonSubmit(interaction, ctx) {
-  if (!isStaffMember(interaction.member, ctx.config)) {
-    await interaction.reply({
-      embeds: [buildErrorEmbed('Chỉ quản trị viên được sửa lý do.')],
-      ephemeral: true,
-    });
-    return;
-  }
-
-  const reason = (interaction.fields.getTextInputValue('ly_do') ?? '').trim();
-  const original = interaction.message?.embeds?.[0];
-  if (!original) {
-    await interaction.reply({
-      embeds: [buildErrorEmbed('Không tìm thấy thông báo gốc để sửa.')],
-      ephemeral: true,
-    });
-    return;
-  }
-
-  const updated = withReasonField(original.toJSON?.() ?? original, reason, {
-    updatedBy: interaction.user.username,
-  });
-  await interaction.message.edit({ embeds: [updated] });
-  await interaction.reply({
-    embeds: [buildSuccessEmbed(reason ? 'Đã cập nhật lý do.' : 'Đã xoá lý do.')],
-    ephemeral: true,
-  });
-}
-
 export async function handleInteraction(interaction, ctx) {
   try {
     if (interaction.isUserContextMenuCommand?.() && interaction.commandName === CONTEXT_MENU_NAME) {
       await handleContextMenu(interaction, ctx);
-      return;
-    }
-    if (interaction.isButton?.() && interaction.customId === VOICE_REASON_BUTTON) {
-      await handleVoiceReasonButton(interaction, ctx);
-      return;
-    }
-    if (interaction.isModalSubmit?.() && interaction.customId === `${VOICE_REASON_BUTTON}:submit`) {
-      await handleVoiceReasonSubmit(interaction, ctx);
       return;
     }
     if (!interaction.isChatInputCommand?.()) return;

@@ -8,12 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
-import {
-  buildVoiceEventEmbed,
-  buildVoiceStatsEmbed,
-  embedLength,
-  withReasonField,
-} from '../src/embeds.js';
+import { buildVoiceEventEmbed, buildVoiceStatsEmbed, embedLength } from '../src/embeds.js';
 import {
   VoiceLogError,
   VoiceTracker,
@@ -374,54 +369,6 @@ describe('planVoiceSync (nhận lại người đang trong kênh khi bot khởi 
   });
 });
 
-describe('withReasonField (sửa lý do ngắt kết nối)', () => {
-  const base = {
-    title: '🔇 Bị ngắt kết nối khỏi kênh thoại',
-    description: 'ngbt (1406…)',
-    fields: [{ name: 'Kênh bị ngắt', value: '<#1>', inline: true }],
-  };
-
-  it('thêm field Lý do khi chưa có', () => {
-    const updated = withReasonField(base, 'ồn quá');
-    const reason = updated.fields.find((field) => field.name === 'Lý do');
-    assert.ok(reason);
-    assert.equal(reason.value, 'ồn quá');
-    assert.equal(updated.fields[0].name, 'Kênh bị ngắt', 'không phá field cũ');
-  });
-
-  it('thay lý do cũ thay vì thêm trùng', () => {
-    const first = withReasonField(base, 'lý do cũ');
-    const second = withReasonField(first, 'lý do mới');
-    const reasons = second.fields.filter((field) => field.name === 'Lý do');
-    assert.equal(reasons.length, 1);
-    assert.equal(reasons[0].value, 'lý do mới');
-  });
-
-  it('ghi tên người sửa khi có updatedBy', () => {
-    const updated = withReasonField(base, 'ồn quá', { updatedBy: 'Trung' });
-    const reason = updated.fields.find((field) => field.name === 'Lý do');
-    assert.match(reason.value, /sửa bởi Trung/);
-  });
-
-  it('chuỗi rỗng là xoá field Lý do', () => {
-    const first = withReasonField(base, 'có lý do');
-    const cleared = withReasonField(first, '   ');
-    assert.equal(cleared.fields.find((field) => field.name === 'Lý do'), undefined);
-  });
-
-  it('không làm hỏng embed không có fields', () => {
-    const updated = withReasonField({ title: 'x' }, 'abc');
-    assert.equal(updated.fields.length, 1);
-    assert.equal(updated.title, 'x');
-  });
-
-  it('cắt lý do quá dài theo giới hạn Discord', () => {
-    const updated = withReasonField(base, 'a'.repeat(1000));
-    const reason = updated.fields.find((field) => field.name === 'Lý do');
-    assert.ok(reason.value.length <= 300);
-  });
-});
-
 describe('embed kênh thoại', () => {
   const session = {
     channelId: '123456789012345678',
@@ -497,8 +444,8 @@ describe('embed kênh thoại', () => {
     }).toJSON();
     assert.match(embed.title, /Bị ngắt kết nối/);
     const fields = Object.fromEntries(embed.fields.map((f) => [f.name, f.value]));
-    assert.match(fields['Người thực hiện'], /<@999>/);
-    assert.match(fields['Người thực hiện'], /dùng lệnh \/ngatketnoi/);
+    assert.equal(fields['Người thực hiện'], '<@999>', 'chỉ hiện mention, không lặp tên');
+    assert.ok(!fields['Người thực hiện'].includes('dùng lệnh'), 'không còn dòng — dùng lệnh …');
     assert.equal(fields['Lý do'], 'ồn ào quá');
     assert.equal(fields['Kênh bị ngắt'], '<#123456789012345678>');
     assert.equal(embed.color, 0x9b59b6);

@@ -160,7 +160,7 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 /thoigian user:@user               # của người khác (chỉ ID trong THOIGIAN_ALLOWED_IDS)
 /kenhlog kenh:#log-thoai           # đặt kênh nhận thông báo vào/ra thoại (không cần sửa panel)
 /kenhlog tat:true                  # tắt thông báo, vẫn lưu dữ liệu
-/ngatketnoi user:@ai_do ly_do:"ồn quá"   # ngắt kết nối kèm lý do (bot ghi lý do vào Audit Log)
+/ngatketnoi user:@ai_do ly_do:"ồn quá"   # ngắt kết nối kèm lý do (hiện trong thông báo + Audit Log)
 /chuyenkenh user:@ai_do kenh:#phong-2 ly_do:"chuyển nhóm"  # chuyển kênh kèm lý do
 ```
 
