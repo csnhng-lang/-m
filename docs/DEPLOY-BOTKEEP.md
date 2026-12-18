@@ -287,7 +287,15 @@ Nếu lệnh báo lỗi, bot dịch sẵn sang tiếng Việt:
 | *Bot thiếu quyền Di chuyển thành viên, hoặc người này có vai trò cao hơn…* | bật `Move Members` cho bot + kéo vai trò bot lên cao hơn |
 | *Bot thiếu quyền Xem kênh ở kênh đó* | cấp quyền xem kênh thoại cho bot |
 | *Người này hiện không ở trong kênh thoại nào* | người đó đã ra rồi |
-| *Kênh đích phải là kênh thoại* | chọn nhầm kênh chữ | Lý do truyền qua API nên Discord tự ghi vào Audit Log — ai xem Audit Log
+| *Đây là kênh chữ. Hãy chọn một kênh thoại* | chọn nhầm kênh chữ — bấm lại lệnh, danh sách chỉ hiện kênh thoại 🔊 |
+
+Để biết chắc Discord coi kênh đó là loại gì, xem Console sau khi chạy lệnh:
+
+```
+[chuyenkenh] kênh đích: test · id 1234567890 · type 2 · isVoiceBased=true
+```
+
+`type 2` = kênh thoại, `type 13` = sân khấu, `type 0` = kênh chữ, `type 4` = danh mục. Lý do truyền qua API nên Discord tự ghi vào Audit Log — ai xem Audit Log
 cũng thấy lý do, không chỉ riêng bot.
 
 **Cần quyền `View Audit Log`** (bit 128) cho bot, nếu không bot vẫn hoạt động nhưng

@@ -586,17 +586,26 @@ export async function handleMoveMember(interaction, ctx) {
     });
     return;
   }
-  if (typeof channel?.isVoiceBased === 'function' && !channel.isVoiceBased()) {
+  if (!channel?.id) {
     await interaction.editReply({
-      embeds: [
-        buildErrorEmbed(
-          'Kênh đích phải là **kênh thoại**. Danh sách chọn giờ chỉ hiện kênh thoại — ' +
-            'nếu sếp vừa cập nhật bot, hãy gõ lại lệnh để Discord tải định nghĩa mới.',
-        ),
-      ],
+      embeds: [buildErrorEmbed('Không đọc được kênh đã chọn — hãy gõ lại lệnh và chọn kênh thoại.')],
     });
     return;
   }
+
+  // Chỉ chặn khi CHẮC CHẮN là kênh chữ. Không dùng isVoiceBased() để tránh báo sai
+  // với kênh thoại thật; nếu kênh không phải kênh thoại, Discord sẽ trả lỗi và ta dịch lại.
+  if (channel.isTextBased?.() === true) {
+    await interaction.editReply({
+      embeds: [buildErrorEmbed('Đây là kênh chữ. Hãy chọn một **kênh thoại** (biểu tượng 🔊).')],
+    });
+    return;
+  }
+
+  ctx?.logger?.info(
+    `[chuyenkenh] kênh đích: ${channel.name} · id ${channel.id} · type ${channel.type} · ` +
+      `isVoiceBased=${typeof channel.isVoiceBased === 'function' ? channel.isVoiceBased() : 'n/a'}`,
+  );
 
   ctx?.voiceActions?.remember({
     guildId: interaction.guildId,
