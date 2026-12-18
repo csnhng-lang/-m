@@ -26,6 +26,15 @@ import { ValidationError, fitText, sanitizeText } from './text.js';
 
 export const CONTEXT_MENU_NAME = 'Xem tài khoản';
 
+/** Loại kênh được coi là "kênh thoại". Dùng TYPE SỐ vì các helper isVoiceBased()/isTextBased()
+ *  của discord.js dựa vào `'bitrate' in channel` — kênh lấy từ lệnh slash không có thuộc tính này
+ *  nên chúng trả false dù là kênh thoại thật. */
+export const VOICE_CHANNEL_TYPES = [ChannelType.GuildVoice, ChannelType.GuildStageVoice];
+
+export function isVoiceChannelType(type) {
+  return VOICE_CHANNEL_TYPES.includes(Number(type));
+}
+
 function guildOnly(builder) {
   if (typeof builder.setContexts === 'function') {
     return builder.setContexts(InteractionContextType.Guild);
@@ -593,19 +602,23 @@ export async function handleMoveMember(interaction, ctx) {
     return;
   }
 
-  // Chỉ chặn khi CHẮC CHẮN là kênh chữ. Không dùng isVoiceBased() để tránh báo sai
-  // với kênh thoại thật; nếu kênh không phải kênh thoại, Discord sẽ trả lỗi và ta dịch lại.
-  if (channel.isTextBased?.() === true) {
+  // Kiểm tra bằng TYPE SỐ (xem chú thích ở isVoiceChannelType). Nếu không đọc được type
+  // thì cứ thử chuyển — Discord sẽ trả lỗi chính xác và ta dịch lại.
+  const channelType = Number(channel.type);
+  ctx?.logger?.info(
+    `[chuyenkenh] kênh đích: ${channel.name} · id ${channel.id} · type ${channel.type}`,
+  );
+  if (Number.isInteger(channelType) && !isVoiceChannelType(channelType)) {
     await interaction.editReply({
-      embeds: [buildErrorEmbed('Đây là kênh chữ. Hãy chọn một **kênh thoại** (biểu tượng 🔊).')],
+      embeds: [
+        buildErrorEmbed(
+          `Kênh <#${channel.id}> là kênh loại \`${channelType}\` — cần kênh thoại (loại 2) hoặc sân khấu (13). ` +
+            'Hãy chọn kênh có biểu tượng 🔊.',
+        ),
+      ],
     });
     return;
   }
-
-  ctx?.logger?.info(
-    `[chuyenkenh] kênh đích: ${channel.name} · id ${channel.id} · type ${channel.type} · ` +
-      `isVoiceBased=${typeof channel.isVoiceBased === 'function' ? channel.isVoiceBased() : 'n/a'}`,
-  );
 
   ctx?.voiceActions?.remember({
     guildId: interaction.guildId,

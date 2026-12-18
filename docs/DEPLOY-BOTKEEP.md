@@ -289,6 +289,10 @@ Nếu lệnh báo lỗi, bot dịch sẵn sang tiếng Việt:
 | *Người này hiện không ở trong kênh thoại nào* | người đó đã ra rồi |
 | *Đây là kênh chữ. Hãy chọn một kênh thoại* | chọn nhầm kênh chữ — bấm lại lệnh, danh sách chỉ hiện kênh thoại 🔊 |
 
+**Vì sao không dùng `isVoiceBased()`:** hàm này của discord.js kiểm tra `'bitrate' in channel`,
+mà kênh lấy từ lệnh slash không mang thuộc tính đó → trả `false` dù là kênh thoại thật.
+Bot giờ kiểm tra bằng **type số** (2 = thoại, 13 = sân khấu) là dữ liệu Discord gửi kèm.
+
 Để biết chắc Discord coi kênh đó là loại gì, xem Console sau khi chạy lệnh:
 
 ```

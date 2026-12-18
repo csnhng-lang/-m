@@ -3,7 +3,12 @@ import { describe, it } from 'node:test';
 
 import { ApplicationCommandType, ChannelType, PermissionFlagsBits } from 'discord.js';
 
-import { CONTEXT_MENU_NAME, commandData } from '../src/commands.js';
+import {
+  CONTEXT_MENU_NAME,
+  VOICE_CHANNEL_TYPES,
+  commandData,
+  isVoiceChannelType,
+} from '../src/commands.js';
 import { buildIntents, matchesPrefix } from '../src/index.js';
 
 const data = commandData();
@@ -43,6 +48,16 @@ describe('commandData', () => {
     const names = command.options.map((option) => option.name).sort();
     assert.deepEqual(names, ['kenh', 'ly_do', 'user'].sort());
     assert.ok(command.options.find((option) => option.name === 'kenh').required);
+  });
+
+  it('isVoiceChannelType chỉ đúng kênh thoại/sân khấu (không dựa vào prototype)', () => {
+    assert.deepEqual(VOICE_CHANNEL_TYPES, [ChannelType.GuildVoice, ChannelType.GuildStageVoice]);
+    assert.equal(isVoiceChannelType(ChannelType.GuildVoice), true);
+    assert.equal(isVoiceChannelType(ChannelType.GuildStageVoice), true);
+    assert.equal(isVoiceChannelType(ChannelType.GuildText), false);
+    assert.equal(isVoiceChannelType(ChannelType.GuildCategory), false);
+    assert.equal(isVoiceChannelType('2'), true, 'chấp nhận type dạng chuỗi');
+    assert.equal(isVoiceChannelType(undefined), false);
   });
 
   it('/chuyenkenh chỉ cho chọn kênh thoại (2) và kênh sân khấu (13)', () => {
