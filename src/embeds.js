@@ -446,10 +446,14 @@ export function buildVoiceEventEmbed({
   if (memberLabel) embed.setDescription(plainText(memberLabel, 200));
 
   if (byOther) {
-    const verb = kind === 'disconnect' || kind === 'moved' ? 'do' : 'được thực hiện bởi';
+    const who = `<@${moderator.executorId}>`;
+    const name = moderator.executorName ? ` ${plainText(moderator.executorName, 100)}` : '';
+    const source = moderator.viaCommand
+      ? `dùng lệnh ${moderator.commandName ?? '/ngatketnoi'}`
+      : 'theo Audit Log';
     embed.addFields({
       name: 'Người thực hiện',
-      value: `${plainText(moderator.executorName ?? 'không rõ tên', 100)} (${moderator.executorId}) — ${verb} quản trị viên`,
+      value: `${who}${name}\n— ${source}`,
       inline: false,
     });
     if (moderator.reason) {

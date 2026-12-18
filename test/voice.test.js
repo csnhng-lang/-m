@@ -487,11 +487,18 @@ describe('embed kênh thoại', () => {
       session: { ...session, leftAt: '2026-11-17T15:10:00Z', durationSeconds: 2100 },
       memberLabel: 'ngbt (1406…)',
       guildName: 'Bá khí',
-      moderator: { executorId: '999', executorName: 'Quản trị', reason: 'ồn ào quá' },
+      moderator: {
+        executorId: '999',
+        executorName: 'Quản trị',
+        reason: 'ồn ào quá',
+        viaCommand: true,
+        commandName: '/ngatketnoi',
+      },
     }).toJSON();
     assert.match(embed.title, /Bị ngắt kết nối/);
     const fields = Object.fromEntries(embed.fields.map((f) => [f.name, f.value]));
-    assert.match(fields['Người thực hiện'], /Quản trị \(999\)/);
+    assert.match(fields['Người thực hiện'], /<@999>/);
+    assert.match(fields['Người thực hiện'], /dùng lệnh \/ngatketnoi/);
     assert.equal(fields['Lý do'], 'ồn ào quá');
     assert.equal(fields['Kênh bị ngắt'], '<#123456789012345678>');
     assert.equal(embed.color, 0x9b59b6);

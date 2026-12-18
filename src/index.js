@@ -30,6 +30,7 @@ import { MAX_TARGETS_PER_MESSAGE, renderProfile } from './render.js';
 import { VOICE_AUDIT, lookupVoiceAction } from './audit.js';
 import { acquireLock } from './lock.js';
 import { SettingsStore } from './settings.js';
+import { PendingVoiceActions } from './voiceActions.js';
 import { AccountStore, StoreError } from './store.js';
 import { VoiceTracker, planVoiceSync } from './voice.js';
 
@@ -99,6 +100,7 @@ export class AccountBot {
     // Luôn ghi nhận kênh thoại; VOICE_LOG=false chỉ tắt phần gửi thông báo ra kênh chat.
     this.voice = new VoiceTracker({ path: config.voiceLogPath, maxDays: config.voiceLogMaxDays });
     this.settings = new SettingsStore({ path: config.settingsPath });
+    this.voiceActions = new PendingVoiceActions();
     this.ctx = {
       client: this.client,
       store: this.store,
@@ -106,6 +108,7 @@ export class AccountBot {
       github: this.github,
       voice: this.voice,
       settings: this.settings,
+      voiceActions: this.voiceActions,
       logger: this.logger,
     };
     this.#wireEvents();
@@ -219,9 +222,23 @@ export class AccountBot {
       }
       // Không tìm thấy phiên (ví dụ tiến trình khác đã mở, hoặc bot vừa restart):
       // vẫn dựng embed từ trạng thái "trước khi rời" để không hiện "không rõ".
-      // Biết ai ngắt kết nối / chuyển kênh (chỉ Audit Log mới có thông tin này).
+      // Ưu tiên hành động do CHÍNH bot thực hiện qua /ngatketnoi, /chuyenkenh
+      // (Audit Log sẽ ghi là bot, không phải người gõ lệnh). Nếu không có thì tra Audit Log.
       let moderator = null;
-      if (event.type === 'leave') {
+      const pending = this.voiceActions.consume({
+        guildId,
+        userId: member?.id,
+        action: event.type === 'leave' ? 'disconnect' : event.type === 'move' ? 'move' : null,
+      });
+      if (pending) {
+        moderator = {
+          executorId: pending.executorId,
+          executorName: pending.executorName,
+          reason: pending.reason,
+          viaCommand: true,
+          commandName: pending.action === 'move' ? '/chuyenkenh' : '/ngatketnoi',
+        };
+      } else if (event.type === 'leave') {
         moderator = await lookupVoiceAction(newState?.guild ?? oldState?.guild, {
           userId: member?.id,
           action: VOICE_AUDIT.MemberDisconnect,

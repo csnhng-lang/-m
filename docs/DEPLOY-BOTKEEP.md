@@ -248,6 +248,27 @@ Discord không gửi kèm "ai đã làm" trong sự kiện thoại, nên bot đ�
 | Tự chuyển sang kênh khác | 🔀 Chuyển kênh thoại — ghi kênh cũ và kênh mới |
 | Bị chuyển sang kênh khác | ➡️ **Bị chuyển sang kênh thoại khác** — *Người thực hiện: … (ID)* |
 
+### Thông báo hiện đúng người dùng lệnh
+
+Vì bot là bên thực hiện thao tác, Discord ghi **BOT** vào Audit Log. Muốn thông báo hiện đúng
+quản trị viên đã gõ lệnh, bot ghi nhớ hành động (`src/voiceActions.js`, hạn 15 giây) rồi ghép với
+sự kiện thoại tương ứng. Kết quả:
+
+```
+🔇 Bị ngắt kết nối khỏi kênh thoại
+ngbt (1414221797955469422)
+Người thực hiện: @Trung — dùng lệnh /ngatketnoi
+Lý do: ồn quá
+Kênh bị ngắt: #Box Sét ➤ ngủ
+Vào lúc: 22:42 (10 giờ 42 tối)
+Thứ Sáu, 18/12/2026
+Ra lúc: 22:55 (10 giờ 55 tối)
+Thời gian trong kênh: 13 phút
+```
+
+Nếu người bị ngắt bởi **thành viên khác không qua bot** (dùng menu Discord), bot mới quay sang
+đọc Audit Log và ghi chú `— theo Audit Log`.
+
 ### Tự ghi / sửa lý do
 
 | Cách | Việc |

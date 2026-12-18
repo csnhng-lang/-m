@@ -533,6 +533,15 @@ export async function handleDisconnect(interaction, ctx) {
   }
 
   const channelName = member.voice.channel.name;
+  // Nhớ ai đã dùng lệnh + lý do, để thông báo hiện đúng người (Audit Log sẽ ghi là BOT).
+  ctx?.voiceActions?.remember({
+    guildId: interaction.guildId,
+    userId: target.id,
+    action: 'disconnect',
+    executorId: interaction.user.id,
+    executorName: interaction.member?.displayName ?? interaction.user.username,
+    reason,
+  });
   try {
     await member.voice.disconnect(reason ?? undefined);
   } catch (error) {
@@ -582,6 +591,14 @@ export async function handleMoveMember(interaction, ctx) {
     return;
   }
 
+  ctx?.voiceActions?.remember({
+    guildId: interaction.guildId,
+    userId: target.id,
+    action: 'move',
+    executorId: interaction.user.id,
+    executorName: interaction.member?.displayName ?? interaction.user.username,
+    reason,
+  });
   try {
     await member.voice.setChannel(channel, reason ?? undefined);
   } catch (error) {
