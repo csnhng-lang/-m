@@ -5,6 +5,7 @@
 
 import {
   ApplicationCommandType,
+  ChannelType,
   ContextMenuCommandBuilder,
   InteractionContextType,
   PermissionFlagsBits,
@@ -99,7 +100,12 @@ export function commandData() {
         option.setName('user').setDescription('Người cần chuyển').setRequired(true),
       )
       .addChannelOption((option) =>
-        option.setName('kenh').setDescription('Kênh thoại đích').setRequired(true),
+        option
+          .setName('kenh')
+          .setDescription('Kênh thoại đích')
+          .setRequired(true)
+          // Chỉ hiện kênh thoại trong danh sách chọn => không thể chọn nhầm kênh chữ.
+          .addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice),
       )
       .addStringOption((option) =>
         option
@@ -582,7 +588,12 @@ export async function handleMoveMember(interaction, ctx) {
   }
   if (typeof channel?.isVoiceBased === 'function' && !channel.isVoiceBased()) {
     await interaction.editReply({
-      embeds: [buildErrorEmbed('Kênh đích phải là kênh thoại (không phải kênh chữ).')],
+      embeds: [
+        buildErrorEmbed(
+          'Kênh đích phải là **kênh thoại**. Danh sách chọn giờ chỉ hiện kênh thoại — ' +
+            'nếu sếp vừa cập nhật bot, hãy gõ lại lệnh để Discord tải định nghĩa mới.',
+        ),
+      ],
     });
     return;
   }

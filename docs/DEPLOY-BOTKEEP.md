@@ -274,7 +274,7 @@ Audit Log — vẫn hiện đúng người thực hiện, chỉ không có lý d
 | Cách | Việc |
 |---|---|
 | `/ngatketnoi user:@ai_do ly_do:"ồn quá"` | Bot ngắt kết nối **và ghi lý do vào Audit Log** → thông báo có lý do |
-| `/chuyenkenh user:@ai_do kenh:#phong-2 ly_do:"..."` | Chuyển kênh kèm lý do |
+| `/chuyenkenh user:@ai_do kenh:#phong-2 ly_do:"..."` | Chuyển kênh kèm lý do (ô chọn kênh **chỉ hiện kênh thoại**) |
 
 Lệnh `/ngatketnoi`, `/chuyenkenh` cần quyền **Move Members** (Di chuyển thành viên) cho cả
 người dùng và bot. **Bot không ngắt được người có vai trò cao hơn hoặc bằng vai trò của bot** —

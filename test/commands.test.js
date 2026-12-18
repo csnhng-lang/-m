@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { ApplicationCommandType, PermissionFlagsBits } from 'discord.js';
+import { ApplicationCommandType, ChannelType, PermissionFlagsBits } from 'discord.js';
 
 import { CONTEXT_MENU_NAME, commandData } from '../src/commands.js';
 import { buildIntents, matchesPrefix } from '../src/index.js';
@@ -43,6 +43,12 @@ describe('commandData', () => {
     const names = command.options.map((option) => option.name).sort();
     assert.deepEqual(names, ['kenh', 'ly_do', 'user'].sort());
     assert.ok(command.options.find((option) => option.name === 'kenh').required);
+  });
+
+  it('/chuyenkenh chỉ cho chọn kênh thoại (2) và kênh sân khấu (13)', () => {
+    const kenh = byName('chuyenkenh').options.find((option) => option.name === 'kenh');
+    assert.deepEqual(kenh.channel_types, [ChannelType.GuildVoice, ChannelType.GuildStageVoice]);
+    assert.ok(!kenh.channel_types.includes(ChannelType.GuildText), 'không được cho chọn kênh chữ');
   });
 
   it('/kenhlog có option kenh (kênh chữ) và tat', () => {
