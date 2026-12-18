@@ -257,7 +257,17 @@ Discord không gửi kèm "ai đã làm" trong sự kiện thoại, nên bot đ�
 | Nút **✏️ Sửa lý do** trên thông báo | Mở hộp thoại để **sửa/xoá lý do** bất cứ lúc nào (quản trị viên) |
 
 Lệnh `/ngatketnoi`, `/chuyenkenh` cần quyền **Move Members** (Di chuyển thành viên) cho cả
-người dùng và bot. Lý do truyền qua API nên Discord tự ghi vào Audit Log — ai xem Audit Log
+người dùng và bot. **Bot không ngắt được người có vai trò cao hơn hoặc bằng vai trò của bot** —
+Discord chặn việc này ở mọi bot, không phải lỗi code.
+
+Nếu lệnh báo lỗi, bot dịch sẵn sang tiếng Việt:
+
+| Bot báo | Nguyên nhân |
+|---|---|
+| *Bot thiếu quyền Di chuyển thành viên, hoặc người này có vai trò cao hơn…* | bật `Move Members` cho bot + kéo vai trò bot lên cao hơn |
+| *Bot thiếu quyền Xem kênh ở kênh đó* | cấp quyền xem kênh thoại cho bot |
+| *Người này hiện không ở trong kênh thoại nào* | người đó đã ra rồi |
+| *Kênh đích phải là kênh thoại* | chọn nhầm kênh chữ | Lý do truyền qua API nên Discord tự ghi vào Audit Log — ai xem Audit Log
 cũng thấy lý do, không chỉ riêng bot.
 
 **Cần quyền `View Audit Log`** (bit 128) cho bot, nếu không bot vẫn hoạt động nhưng

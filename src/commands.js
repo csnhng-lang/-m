@@ -23,6 +23,7 @@ import {
   buildVoiceStatsEmbed,
   withReasonField,
 } from './embeds.js';
+import { describeDiscordError } from './errors.js';
 import { isStaffMember, renderProfile } from './render.js';
 import { ValidationError, fitText, sanitizeText } from './text.js';
 
@@ -511,56 +512,85 @@ export async function handleSetLogChannel(interaction, ctx) {
 
 /** `/ngatketnoi` — ngắt kết nối kèm lý do (lý do được ghi vào Audit Log của Discord). */
 export async function handleDisconnect(interaction, ctx) {
+  // Trả lời ngay để không bị Discord báo "Ứng dụng không phản hồi" sau 3 giây.
+  await interaction.deferReply({ ephemeral: true });
+
   const target = interaction.options.getUser('user');
   const reason = (interaction.options.getString('ly_do') ?? '').trim() || null;
-  const member = await interaction.guild?.members.fetch(target.id).catch(() => null);
 
-  if (!member?.voice?.channel) {
-    await interaction.reply({
+  const member = await interaction.guild?.members.fetch(target.id).catch(() => null);
+  if (!member) {
+    await interaction.editReply({
+      embeds: [buildErrorEmbed('Không tìm thấy người này trong server.')],
+    });
+    return;
+  }
+  if (!member.voice?.channel) {
+    await interaction.editReply({
       embeds: [buildErrorEmbed('Người này hiện không ở trong kênh thoại nào.')],
-      ephemeral: true,
     });
     return;
   }
 
   const channelName = member.voice.channel.name;
-  await member.voice.disconnect(reason ?? undefined);
-  await interaction.reply({
+  try {
+    await member.voice.disconnect(reason ?? undefined);
+  } catch (error) {
+    ctx?.logger?.error(`/ngatketnoi thất bại: ${error?.stack ?? error}`);
+    await interaction.editReply({ embeds: [buildErrorEmbed(describeDiscordError(error))] });
+    return;
+  }
+
+  await interaction.editReply({
     embeds: [
       buildSuccessEmbed(
         `Đã ngắt kết nối **${sanitizeText(member.displayName ?? member.user.username, { maxLen: 80 })}** ` +
           `khỏi **${sanitizeText(channelName, { maxLen: 80 })}**.` +
-          (reason ? `\nLý do: ${sanitizeText(reason, { maxLen: 300 })}` : '\nChưa ghi lý do — có thể sửa ở thông báo.'),
+          (reason
+            ? `\nLý do: ${sanitizeText(reason, { maxLen: 300 })}`
+            : '\nChưa ghi lý do — có thể sửa bằng nút ✏️ trên thông báo.'),
       ),
     ],
-    ephemeral: true,
   });
 }
 
 /** `/chuyenkenh` — chuyển sang kênh thoại khác kèm lý do. */
 export async function handleMoveMember(interaction, ctx) {
+  await interaction.deferReply({ ephemeral: true });
+
   const target = interaction.options.getUser('user');
   const channel = interaction.options.getChannel('kenh');
   const reason = (interaction.options.getString('ly_do') ?? '').trim() || null;
 
   const member = await interaction.guild?.members.fetch(target.id).catch(() => null);
-  if (!member?.voice?.channel) {
-    await interaction.reply({
-      embeds: [buildErrorEmbed('Người này hiện không ở trong kênh thoại nào.')],
-      ephemeral: true,
+  if (!member) {
+    await interaction.editReply({
+      embeds: [buildErrorEmbed('Không tìm thấy người này trong server.')],
     });
     return;
   }
-  if (channel?.isVoiceBased && !channel.isVoiceBased()) {
-    await interaction.reply({
-      embeds: [buildErrorEmbed('Kênh đích phải là kênh thoại.')],
-      ephemeral: true,
+  if (!member.voice?.channel) {
+    await interaction.editReply({
+      embeds: [buildErrorEmbed('Người này hiện không ở trong kênh thoại nào.')],
+    });
+    return;
+  }
+  if (typeof channel?.isVoiceBased === 'function' && !channel.isVoiceBased()) {
+    await interaction.editReply({
+      embeds: [buildErrorEmbed('Kênh đích phải là kênh thoại (không phải kênh chữ).')],
     });
     return;
   }
 
-  await member.voice.setChannel(channel, reason ?? undefined);
-  await interaction.reply({
+  try {
+    await member.voice.setChannel(channel, reason ?? undefined);
+  } catch (error) {
+    ctx?.logger?.error(`/chuyenkenh thất bại: ${error?.stack ?? error}`);
+    await interaction.editReply({ embeds: [buildErrorEmbed(describeDiscordError(error))] });
+    return;
+  }
+
+  await interaction.editReply({
     embeds: [
       buildSuccessEmbed(
         `Đã chuyển **${sanitizeText(member.displayName ?? member.user.username, { maxLen: 80 })}** ` +
@@ -568,7 +598,6 @@ export async function handleMoveMember(interaction, ctx) {
           (reason ? `\nLý do: ${sanitizeText(reason, { maxLen: 300 })}` : ''),
       ),
     ],
-    ephemeral: true,
   });
 }
 
@@ -675,6 +704,15 @@ export async function handleInteraction(interaction, ctx) {
     }
   } catch (error) {
     ctx.logger.error(`Lỗi xử lý tương tác: ${error.stack ?? error}`);
-    await sendError(interaction, 'Có lỗi khi xử lý. Xem log của bot để biết chi tiết.');
+    const message = describeDiscordError(error);
+    try {
+      if (interaction.deferred || interaction.replied) {
+        await interaction.editReply({ embeds: [buildErrorEmbed(message)] });
+      } else {
+        await sendError(interaction, message);
+      }
+    } catch {
+      /* interaction đã hết hạn — bỏ qua */
+    }
   }
 }
