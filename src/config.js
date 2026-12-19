@@ -209,6 +209,9 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     voiceLogPath: String(env.VOICE_LOG_PATH ?? 'data/voice-log.json').trim(),
     settingsPath: String(env.SETTINGS_PATH ?? 'data/settings.json').trim(),
     voiceLogMaxDays: getInt(env, 'VOICE_LOG_MAX_DAYS', 90),
+    // Treo 24/7 trong kênh thoại
+    voiceStayEnabled: getBool(env, 'VOICE_STAY_247', true),
+    voiceStayChannelId: getSnowflake(env, 'VOICE_STAY_CHANNEL_ID'),
     voiceNotifyJoin: getBool(env, 'VOICE_NOTIFY_JOIN', true),
     voiceNotifyLeave: getBool(env, 'VOICE_NOTIFY_LEAVE', true),
     voiceAllowedIds: getIdList(env, 'THOIGIAN_ALLOWED_IDS', DEFAULT_THOIGIAN_ALLOWED_IDS),
@@ -236,6 +239,8 @@ export function redactConfig(config) {
     voiceLogEnabled: config.voiceLogEnabled,
     voiceNotifyEnabled: config.voiceNotifyEnabled,
     voiceAllowedIds: config.voiceAllowedIds,
+    voiceStayEnabled: config.voiceStayEnabled,
+    voiceStayChannelId: config.voiceStayChannelId,
     voiceLogChannelId: config.voiceLogChannelId,
     voiceLogPath: config.voiceLogPath,
     settingsPath: config.settingsPath,

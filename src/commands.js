@@ -125,6 +125,22 @@ export function commandData() {
       .setDefaultMemberPermissions(PermissionFlagsBits.MoveMembers),
   ).toJSON();
 
+  const treothoat = guildOnly(
+    new SlashCommandBuilder()
+      .setName('treothoat')
+      .setDescription('Treo bot 24/7 trong một kênh thoại (tự vào lại khi bị văng)')
+      .addChannelOption((option) =>
+        option
+          .setName('kenh')
+          .setDescription('Kênh thoại muốn treo (bỏ trống để xem hiện tại)')
+          .addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice),
+      )
+      .addBooleanOption((option) =>
+        option.setName('tat').setDescription('Tắt treo 24/7 và rời kênh thoại'),
+      )
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  ).toJSON();
+
   const help = guildOnly(
     new SlashCommandBuilder().setName('help').setDescription('Hướng dẫn dùng bot'),
   ).toJSON();
@@ -204,7 +220,7 @@ export function commandData() {
     new ContextMenuCommandBuilder().setName(CONTEXT_MENU_NAME).setType(ApplicationCommandType.User),
   ).toJSON();
 
-  return [whois, help, taikhoan, thoigian, kenhlog, ngatketnoi, chuyenkenh, contextMenu];
+  return [whois, help, taikhoan, thoigian, kenhlog, treothoat, ngatketnoi, chuyenkenh, contextMenu];
 }
 
 // --------------------------------------------------------------------------- //
@@ -647,6 +663,60 @@ export async function handleMoveMember(interaction, ctx) {
   });
 }
 
+/** `/treothoat` — bật/tắt treo 24/7 trong kênh thoại. */
+export async function handleStayCommand(interaction, ctx) {
+  await interaction.deferReply({ ephemeral: true });
+
+  const allowed = ctx.config.voiceAllowedIds ?? null;
+  const permitted =
+    (Array.isArray(allowed) && allowed.includes(String(interaction.user.id))) ||
+    isStaffMember(interaction.member, ctx.config);
+  if (!permitted) {
+    await interaction.editReply({ embeds: [buildErrorEmbed('Bạn không có quyền dùng lệnh này.')] });
+    return;
+  }
+
+  const turnOff = interaction.options.getBoolean('tat') ?? false;
+  const channel = interaction.options.getChannel('kenh');
+
+  if (turnOff) {
+    await ctx.settings?.set('stayChannelId', null);
+    ctx.voiceStay?.stop();
+    await interaction.editReply({
+      embeds: [buildSuccessEmbed('Đã tắt treo 24/7 và rời kênh thoại.')],
+    });
+    return;
+  }
+
+  if (!channel) {
+    const current = ctx.settings?.get('stayChannelId') ?? ctx.config.voiceStayChannelId ?? null;
+    await interaction.editReply({
+      embeds: [
+        buildSuccessEmbed(
+          current
+            ? `Đang treo 24/7 ở <#${current}>.`
+            : 'Chưa bật treo 24/7. Dùng `/treothoat kenh:#kênh-thoại` để bật.',
+        ),
+      ],
+    });
+    return;
+  }
+
+  await ctx.settings?.set('stayChannelId', String(channel.id));
+  const connection = await ctx.voiceStay?.join('bật bằng lệnh');
+  await interaction.editReply({
+    embeds: [
+      connection
+        ? buildSuccessEmbed(
+            `Đã treo 24/7 ở <#${channel.id}>. Bot sẽ tự vào lại nếu bị văng hoặc bị kéo ra.`,
+          )
+        : buildErrorEmbed(
+            'Đã lưu kênh nhưng chưa vào được. Kiểm tra bot có quyền **Xem kênh** + **Kết nối** ở kênh thoại đó.',
+          ),
+    ],
+  });
+}
+
 export async function handleInteraction(interaction, ctx) {
   try {
     if (interaction.isUserContextMenuCommand?.() && interaction.commandName === CONTEXT_MENU_NAME) {
@@ -670,6 +740,9 @@ export async function handleInteraction(interaction, ctx) {
         return;
       case 'kenhlog':
         await handleSetLogChannel(interaction, ctx);
+        return;
+      case 'treothoat':
+        await handleStayCommand(interaction, ctx);
         return;
       case 'ngatketnoi':
         await handleDisconnect(interaction, ctx);

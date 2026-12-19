@@ -383,6 +383,9 @@ export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled 
         '`/taikhoan list user:@ai_do` — liệt kê tài khoản đã lưu\n' +
         '`/taikhoan add` `/taikhoan remove` `/taikhoan note` — quản lý (cần quyền Quản lý server)\n' +
         '`/thoigian [user:@ai_do]` — giờ vào/ra kênh thoại, tổng thời gian hôm nay/7 ngày\n' +
+        '`/treothoat kenh:#kênh` — bot treo 24/7 trong kênh thoại, tự vào lại khi bị văng/kéo ra\n' +
+        '`/treothoat tat:true` — tắt treo 24/7 và rời kênh\n' +
+        '`/ngatketnoi` `/chuyenkenh` — ngắt kết nối / chuyển người sang kênh thoại khác (kèm lý do)\n' +
         '`/help` — trợ giúp này',
       inline: false,
     })

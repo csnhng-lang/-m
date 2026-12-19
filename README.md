@@ -162,6 +162,9 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 /kenhlog tat:true                  # tắt thông báo, vẫn lưu dữ liệu
 /ngatketnoi user:@ai_do ly_do:"ồn quá"   # ngắt kết nối kèm lý do (hiện trong thông báo + Audit Log)
 /chuyenkenh user:@ai_do kenh:#phong-2 ly_do:"chuyển nhóm"  # chuyển kênh kèm lý do
+/treothoat kenh:#phong-choi       # treo bot 24/7 trong kênh thoại, tự vào lại khi bị văng/kéo ra
+/treothoat                        # xem đang treo ở kênh nào
+/treothoat tat:true               # tắt treo 24/7 và rời kênh
 ```
 
 ---
@@ -188,7 +191,9 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 | `VOICE_NOTIFY_JOIN` | `true` | Có gửi thông báo khi vào kênh |
 | `VOICE_NOTIFY_LEAVE` | `true` | Có gửi thông báo khi rời kênh |
 | `THOIGIAN_ALLOWED_IDS` | `1406151499066900652` | Ai được dùng `/thoigian` (nhiều ID cách nhau dấu phẩy, `all` = mọi người). Không cần đặt nếu dùng đúng ID mặc định |
-| `SETTINGS_PATH` | `data/settings.json` | Nơi lưu cấu hình đặt từ Discord (`/kenhlog`) |
+| `SETTINGS_PATH` | `data/settings.json` | Nơi lưu cấu hình đặt từ Discord (`/kenhlog`, `/treothoat`) |
+| `VOICE_STAY_247` | `true` | Cho phép treo 24/7 trong kênh thoại. `false` = tắt hẳn tính năng |
+| `VOICE_STAY_CHANNEL_ID` | *(trống)* | ID kênh thoại để treo sẵn từ Environment. Đặt bằng `/treothoat` trong Discord thì không cần biến này |
 | `GITHUB_TOKEN` | *(trống)* | Token GitHub của bạn để tăng hạn mức API (60 → 5.000 req/giờ). Không bắt buộc |
 
 ---

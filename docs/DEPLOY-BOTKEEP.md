@@ -209,6 +209,9 @@ VOICE_LOG_PATH=data/voice-log.json
 VOICE_LOG_MAX_DAYS=90
 VOICE_NOTIFY_JOIN=true
 VOICE_NOTIFY_LEAVE=true
+# Treo 24/7 trong kênh thoại (không bắt buộc — đặt bằng /treothoat trong Discord cũng được)
+VOICE_STAY_247=true
+VOICE_STAY_CHANNEL_ID=
 THOIGIAN_ALLOWED_IDS=1406151499066900652
 ```
 
@@ -269,12 +272,43 @@ Thời gian trong kênh: 13 phút
 Nếu người bị ngắt bởi **thành viên khác không qua bot** (dùng menu Discord), bot quay sang đọc
 Audit Log — vẫn hiện đúng người thực hiện, chỉ không có lý do (Discord không lưu lý do ở thao tác thủ công).
 
+### Treo 24/7 trong kênh thoại (`/treothoat`)
+
+Sếp **không cần sửa Environment trên panel** — đặt ngay trong Discord:
+
+| Việc | Lệnh (gõ trong Discord) |
+|---|---|
+| Treo bot ở kênh thoại | `/treothoat kenh:#phong-choi` |
+| Xem đang treo ở đâu | `/treothoat` |
+| Tắt và cho bot rời kênh | `/treothoat tat:true` |
+
+Bot vào kênh ở chế độ **tự tắt tiếng + tự điếc** (không nghe, không nói — không cần quyền nói,
+không cần thư viện mã hoá âm thanh), chỉ đứng giữ chỗ 24/7.
+
+Tự vào lại khi:
+
+- mất kết nối tới máy chủ thoại của Discord (`disconnected` / `destroyed`);
+- bị người khác **kéo ra khỏi kênh**;
+- bị **chuyển sang kênh khác**.
+
+Thời gian chờ giữa các lần thử: **5s → 10s → 20s → 40s → 60s → 120s** (sau đó lặp lại 120s),
+nối lại được thì lần sau tính lại từ 5s. Kênh đã chọn lưu vào `data/settings.json` nên
+bot khởi động lại (redeploy) vẫn tự vào lại đúng kênh đó.
+
+**Quyền bot cần ở kênh thoại đó:** ✅ **Xem kênh** (View Channel) + ✅ **Kết nối** (Connect).
+Không cần quyền Nói. Nếu thiếu, bot ghi log `Treo 24/7: không vào được kênh…` hoặc
+`không tìm thấy kênh … (hoặc bot không có quyền xem)`.
+
+Lưu ý: bot phải **thấp hơn** không ai ở trên nó về vai trò để không bị người khác kéo ra liên tục —
+nếu có người cố tình kéo ra, bot sẽ vào lại ngay, có thể lặp vài lần.
+
 ### Ghi lý do khi ngắt
 
 | Cách | Việc |
 |---|---|
 | `/ngatketnoi user:@ai_do ly_do:"ồn quá"` | Bot ngắt kết nối **và ghi lý do vào Audit Log** → thông báo có lý do |
 | `/chuyenkenh user:@ai_do kenh:#phong-2 ly_do:"..."` | Chuyển kênh kèm lý do (ô chọn kênh **chỉ hiện kênh thoại**) |
+| `/treothoat kenh:#phong-choi` | Bot treo 24/7 trong kênh thoại đó, tự vào lại khi bị văng hoặc bị kéo ra |
 
 Lệnh `/ngatketnoi`, `/chuyenkenh` cần quyền **Move Members** (Di chuyển thành viên) cho cả
 người dùng và bot. **Bot không ngắt được người có vai trò cao hơn hoặc bằng vai trò của bot** —
@@ -296,7 +330,7 @@ Bot giờ kiểm tra bằng **type số** (2 = thoại, 13 = sân khấu) là d�
 Để biết chắc Discord coi kênh đó là loại gì, xem Console sau khi chạy lệnh:
 
 ```
-[chuyenkenh] kênh đích: test · id 1234567890 · type 2 · isVoiceBased=true
+[chuyenkenh] kênh đích: test · id 1234567890 · type 2
 ```
 
 `type 2` = kênh thoại, `type 13` = sân khấu, `type 0` = kênh chữ, `type 4` = danh mục. Lý do truyền qua API nên Discord tự ghi vào Audit Log — ai xem Audit Log

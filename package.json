@@ -18,6 +18,7 @@
     "start:panel": "bash start.sh"
   },
   "dependencies": {
+    "@discordjs/voice": "^0.18.0",
     "discord.js": "^14.16.3"
   }
 }

@@ -22,6 +22,7 @@ import { VOICE_AUDIT, lookupVoiceAction } from './audit.js';
 import { acquireLock } from './lock.js';
 import { SettingsStore } from './settings.js';
 import { PendingVoiceActions } from './voiceActions.js';
+import { VoiceStay } from './voiceStay.js';
 import { AccountStore, StoreError } from './store.js';
 import { VoiceTracker, planVoiceSync } from './voice.js';
 
@@ -92,6 +93,15 @@ export class AccountBot {
     this.voice = new VoiceTracker({ path: config.voiceLogPath, maxDays: config.voiceLogMaxDays });
     this.settings = new SettingsStore({ path: config.settingsPath });
     this.voiceActions = new PendingVoiceActions();
+    // Treo 24/7: kênh lấy từ /treothoat (settings) hoặc VOICE_STAY_CHANNEL_ID
+    this.voiceStay = new VoiceStay({
+      client: this.client,
+      logger: this.logger,
+      getChannelId: () => {
+        if (!config.voiceStayEnabled) return null;
+        return this.settings?.get('stayChannelId') ?? config.voiceStayChannelId ?? null;
+      },
+    });
     this.ctx = {
       client: this.client,
       store: this.store,
@@ -100,6 +110,7 @@ export class AccountBot {
       voice: this.voice,
       settings: this.settings,
       voiceActions: this.voiceActions,
+      voiceStay: this.voiceStay,
       logger: this.logger,
     };
     this.#wireEvents();
@@ -177,6 +188,21 @@ export class AccountBot {
   }
 
   async #onVoiceState(oldState, newState) {
+    // Bot bị kéo ra khỏi kênh thoại hoặc bị chuyển đi => treo lại đúng kênh đã cấu hình.
+    const selfId = this.client.user?.id;
+    if (selfId && (oldState?.id === selfId || newState?.id === selfId)) {
+      const moved = await this.voiceStay
+        .handleSelfMove({
+          channelId: newState?.channelId ?? null,
+          guildId: newState?.guild?.id ?? oldState?.guild?.id ?? null,
+        })
+        .catch((error) => {
+          this.logger.error(`Treo 24/7: ${error?.message ?? error}`);
+          return false;
+        });
+      if (moved) return;
+    }
+
     if (!this.voice) return;
     const guildId = newState?.guild?.id ?? oldState?.guild?.id ?? null;
     if (!guildId) return;
@@ -316,6 +342,14 @@ export class AccountBot {
     }
     this.logger.info(`Đã nạp ${this.store.size} hồ sơ từ ${this.config.dataPath}`);
     await this.client.login(this.config.token);
+    const stayChannel = this.settings?.get('stayChannelId') ?? this.config.voiceStayChannelId ?? null;
+    if (this.config.voiceStayEnabled && stayChannel) {
+      this.logger.info(`Treo 24/7: kênh ${stayChannel}`);
+      await this.voiceStay.join('khởi động').catch((error) =>
+        this.logger.error(`Treo 24/7: ${error?.message ?? error}`),
+      );
+    }
+
     await this.#syncVoiceStates();
     // Thử lại một lần sau 15 giây: lúc mới ready, cache kênh thoại có thể chưa đủ.
     setTimeout(() => void this.#syncVoiceStates(), 15000).unref?.();
@@ -324,6 +358,7 @@ export class AccountBot {
 
   async stop() {
     this.logger.info('Đang dừng bot...');
+    this.voiceStay?.stop();
     if (this.heartbeat) clearInterval(this.heartbeat);
     await this.client.destroy();
   }

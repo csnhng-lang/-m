@@ -15,7 +15,7 @@ const data = commandData();
 const byName = (name) => data.find((command) => command.name === name);
 
 describe('commandData', () => {
-  it('có đủ 8 lệnh', () => {
+  it('có đủ 9 lệnh', () => {
     assert.deepEqual(
       data.map((command) => command.name).sort(),
       [
@@ -25,10 +25,21 @@ describe('commandData', () => {
         'ngatketnoi',
         'taikhoan',
         'thoigian',
+        'treothoat',
         'whois',
         CONTEXT_MENU_NAME,
       ].sort(),
     );
+  });
+
+  it('/treothoat có kenh (chỉ kênh thoại) và tat', () => {
+    const command = byName('treothoat');
+    assert.ok(command);
+    const kenh = command.options.find((option) => option.name === 'kenh');
+    assert.deepEqual(kenh.channel_types, [ChannelType.GuildVoice, ChannelType.GuildStageVoice]);
+    assert.ok(!kenh.required);
+    assert.ok(command.options.find((option) => option.name === 'tat'));
+    assert.equal(Number(command.default_member_permissions), Number(PermissionFlagsBits.ManageGuild));
   });
 
   it('/ngatketnoi có user bắt buộc và ly_do tuỳ chọn', () => {
