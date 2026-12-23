@@ -361,6 +361,37 @@ export function buildSuccessEmbed(message, { title = 'Xong' } = {}) {
     .setDescription(plainText(message, DESCRIPTION_LIMIT));
 }
 
+/** Embed "đang phát" cho tính năng nhạc TikTok. */
+export function buildNowPlayingEmbed(track, { queueLength = 0, title = '🎵 Đang phát' } = {}) {
+  const embed = new EmbedBuilder()
+    .setColor(DEFAULT_COLOR)
+    .setTitle(plainText(title, 256) || '🎵 Đang phát')
+    .setDescription(
+      `**[${plainText(track.title ?? 'Không rõ tên', 180)}](${track.url})**`,
+    );
+  if (track.uploader) embed.addFields({ name: 'Kênh', value: plainText(track.uploader, 100), inline: true });
+  if (track.duration) {
+    embed.addFields({ name: 'Thời lượng', value: formatClock(track.duration), inline: true });
+  }
+  embed.addFields({
+    name: 'Còn trong hàng đợi',
+    value: `${Math.max(0, Number(queueLength) || 0)} bài`,
+    inline: true,
+  });
+  if (track.requesterId) {
+    embed.setFooter({ text: fitText(`Yêu cầu bởi ${track.requesterName ?? track.requesterId}`, 200) });
+  }
+  return embed;
+}
+
+/** "3:07" */
+export function formatClock(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
 export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled = false }) {
   const triggers = {
     bot: `Mention bot rồi mention người cần xem: \`@Bot @user\`\nHoặc \`${prefix} @user\``,
@@ -385,6 +416,8 @@ export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled 
         '`/thoigian [user:@ai_do]` — giờ vào/ra kênh thoại, tổng thời gian hôm nay/7 ngày\n' +
         '`/treothoat kenh:#kênh` — bot treo 24/7 trong kênh thoại, tự vào lại khi bị văng/kéo ra\n' +
         '`/treothoat tat:true` — tắt treo 24/7 và rời kênh\n' +
+        '`/nhac link:<link TikTok>` — phát nhạc trong kênh thoại (có hàng đợi)\n' +
+        '`/nhac bo:true` `/nhac dung:true` `/nhac roi:true` — bỏ bài / dừng / rời kênh\n' +
         '`/ngatketnoi` `/chuyenkenh` — ngắt kết nối / chuyển người sang kênh thoại khác (kèm lý do)\n' +
         '`/help` — trợ giúp này',
       inline: false,

@@ -1,0 +1,426 @@
+/**
+ * Phát nhạc trong kênh thoại từ link TikTok.
+ *
+ * Luồng: `/nhac link:…` → tải audio bằng yt-dlp → chuyển sang Ogg/Opus bằng ffmpeg → phát qua
+ * AudioPlayer của @discordjs/voice. Có hàng đợi, bỏ bài, dừng, rời kênh.
+ *
+ * Nếu đang bật treo 24/7 thì nhạc phát ngay trong kênh treo (bot tự bỏ tự-tắt-tiếng khi phát,
+ * treo lại như cũ khi hết nhạc). Nếu không treo thì bot vào kênh của người gõ lệnh rồi rời đi khi hết nhạc.
+ */
+
+import { createReadStream } from 'node:fs';
+import { promises as fsp } from 'node:fs';
+import path from 'node:path';
+
+import {
+  downloadAudio,
+  ensureFfmpeg,
+  ensureYtDlp,
+  fetchInfo,
+  removeQuietly,
+  transcodeToOgg,
+} from './media.js';
+
+export const MUSIC_VERSION = 1;
+
+/** Chỉ nhận link TikTok (kể cả link rút gọn). */
+export const TIKTOK_HOSTS = [
+  'tiktok.com',
+  'www.tiktok.com',
+  'm.tiktok.com',
+  'vm.tiktok.com',
+  'vt.tiktok.com',
+  'v.tiktok.com',
+];
+
+/**
+ * Kiểm tra link người dùng dán.
+ * @returns {{ok: true, url: string} | {ok: false, reason: string}}
+ */
+export function parseMusicUrl(input) {
+  const raw = String(input ?? '').trim();
+  if (!raw) return { ok: false, reason: 'Sếp chưa dán link.' };
+
+  let url;
+  try {
+    url = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
+  } catch {
+    return { ok: false, reason: 'Link không hợp lệ.' };
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return { ok: false, reason: 'Chỉ nhận link http/https.' };
+  }
+  const host = url.hostname.toLowerCase();
+  if (!TIKTOK_HOSTS.includes(host)) {
+    return { ok: false, reason: 'Hiện bot chỉ phát nhạc từ link TikTok (tiktok.com).' };
+  }
+  return { ok: true, url: url.toString().replace(/^http:/, 'https:') };
+}
+
+/** "3 phút 12 giây" — để hiện trong thông báo. */
+export function formatDuration(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  if (!minutes) return `${rest} giây`;
+  return rest ? `${minutes} phút ${rest} giây` : `${minutes} phút`;
+}
+
+export class MusicDisabledError extends Error {}
+
+/** Dịch lỗi khi phát nhạc sang câu dễ hiểu. */
+export function translateMusicError(message) {
+  const text = String(message ?? '');
+  if (/missing permissions|50013/i.test(text)) {
+    return 'Bot thiếu quyền **Kết nối** hoặc **Nói** trong kênh thoại đó — cấp quyền cho bot rồi thử lại.';
+  }
+  if (/missing access|50001/i.test(text)) {
+    return 'Bot không thấy kênh thoại đó — kiểm tra quyền **Xem kênh** cho bot.';
+  }
+  if (/not connected|voice connection/i.test(text)) {
+    return 'Bot chưa vào được kênh thoại.';
+  }
+  return text || 'Lỗi không rõ.';
+}
+
+export class MusicPlayer {
+  #sessions = new Map();
+  #voiceLib = null;
+  #ytdlp = null;
+  #ffmpeg = null;
+
+  constructor({
+    client = null,
+    logger = null,
+    config = {},
+    voiceLib = null,
+    voiceStay = null,
+    notify = null,
+    media = {},
+    timers = { setTimeout, clearTimeout },
+  } = {}) {
+    this.client = client;
+    this.logger = logger;
+    this.config = config;
+    this.voiceStay = voiceStay;
+    this.notify = notify;
+    this.timers = timers;
+    this.media = {
+      ensureYtDlp,
+      ensureFfmpeg,
+      fetchInfo,
+      downloadAudio,
+      transcodeToOgg,
+      removeQuietly,
+      openStream: (file) => createReadStream(file),
+      ...media,
+    };
+    this.musicDir = config.musicDir ?? 'data/music';
+    if (voiceLib) this.#voiceLib = voiceLib;
+  }
+
+  get enabled() {
+    return this.config.musicEnabled !== false;
+  }
+
+  get maxQueue() {
+    return Number(this.config.musicMaxQueue ?? 20);
+  }
+
+  get maxSeconds() {
+    return Number(this.config.musicMaxMinutes ?? 10) * 60;
+  }
+
+  async #lib() {
+    if (this.#voiceLib) return this.#voiceLib;
+    this.#voiceLib = await import('@discordjs/voice');
+    return this.#voiceLib;
+  }
+
+  status(guildId) {
+    const session = this.#sessions.get(String(guildId));
+    if (!session) return { current: null, tracks: [], channelId: null };
+    return {
+      current: session.current,
+      tracks: session.tracks.map((track) => ({ ...track })),
+      channelId: session.channelId,
+    };
+  }
+
+  /**
+   * Thêm một bài vào hàng đợi (và tự phát nếu đang rảnh).
+   * @returns {Promise<{track: object, position: number}>}
+   */
+  async enqueue({
+    guildId,
+    guild,
+    channelId,
+    adapterCreator = null,
+    textChannelId = null,
+    url,
+    requesterId = null,
+    requesterName = null,
+  }) {
+    if (!this.enabled) throw new MusicDisabledError('Tính năng phát nhạc đang tắt (`MUSIC_ENABLED=false`).');
+
+    const parsed = parseMusicUrl(url);
+    if (!parsed.ok) throw new Error(parsed.reason);
+
+    const key = String(guildId);
+    let session = this.#sessions.get(key);
+    if (!session) {
+      session = {
+        guildId: key,
+        guild,
+        channelId: null,
+        textChannelId: null,
+        tracks: [],
+        current: null,
+        player: null,
+        usingStay: false,
+        stopped: false,
+        playing: false,
+      };
+      this.#sessions.set(key, session);
+    }
+
+    const inQueue = session.tracks.length + (session.current ? 1 : 0);
+    if (inQueue >= this.maxQueue) {
+      throw new Error(`Hàng đợi đã đủ ${this.maxQueue} bài — chờ phát bớt rồi thêm.`);
+    }
+
+    const track = {
+      url: parsed.url,
+      title: null,
+      duration: 0,
+      uploader: null,
+      requesterId,
+      requesterName,
+      textChannelId: textChannelId ?? session.textChannelId,
+      files: [],
+    };
+    session.tracks.push(track);
+    session.textChannelId = track.textChannelId ?? session.textChannelId;
+
+    if (!session.channelId) {
+      session.channelId = String(channelId);
+      session.adapterCreator = adapterCreator;
+    }
+
+    const position = session.tracks.length + (session.current ? 1 : 0);
+    if (!session.playing) void this.#runQueue(session);
+    return { track, position };
+  }
+
+  /** Bỏ bài đang phát. */
+  skip(guildId) {
+    const session = this.#sessions.get(String(guildId));
+    if (!session?.current) return false;
+    session.player?.stop(true);
+    return true;
+  }
+
+  /** Dừng và xoá hàng đợi (vẫn ở trong kênh nếu đang treo 24/7). */
+  async stop(guildId) {
+    const key = String(guildId);
+    const session = this.#sessions.get(key);
+    if (!session) return false;
+    session.stopped = true;
+    session.tracks.length = 0;
+    session.player?.stop(true);
+    await this.#cleanupFiles(session);
+    await this.#releaseVoice(session);
+    this.#sessions.delete(key);
+    return true;
+  }
+
+  /** Rời kênh thoại hoàn toàn (dùng cho `/nhac roi:true`). */
+  async leave(guildId) {
+    const key = String(guildId);
+    const session = this.#sessions.get(key);
+    await this.stop(guildId);
+    return Boolean(session);
+  }
+
+  async destroyAll() {
+    for (const key of [...this.#sessions.keys()]) {
+      await this.stop(key).catch(() => {});
+    }
+  }
+
+  // --- nội bộ ----------------------------------------------------------- //
+
+  async #emit(type, payload = {}) {
+    try {
+      await this.notify?.(type, payload);
+    } catch (error) {
+      this.logger?.error?.(`Nhạc: không gửi được thông báo (${error?.message ?? error}).`);
+    }
+  }
+
+  async #cleanupFiles(session, track = null) {
+    const files = track
+      ? [...(track.files ?? [])]
+      : [...session.tracks.flatMap((item) => item.files ?? []), ...(session.current?.files ?? [])];
+    if (track) track.files = [];
+    await this.media.removeQuietly?.(...files);
+  }
+
+  async #ensureVoice(session) {
+    const voice = await this.#lib();
+    const stayChannel = this.voiceStay?.getChannelId?.() ?? null;
+
+    if (stayChannel && this.voiceStay?.enabled) {
+      // Đang treo 24/7: phát luôn trong kênh treo, tạm bỏ tự-tắt-tiếng để nghe được.
+      const connection = await this.voiceStay.join('phát nhạc', { selfDeaf: true, selfMute: false });
+      if (!connection) throw new Error('Bot chưa vào được kênh thoại để phát nhạc.');
+      session.usingStay = true;
+      return connection;
+    }
+
+    const existing = voice.getVoiceConnection?.(session.guildId);
+    const currentChannel = existing?.joinConfig?.channelId;
+    if (existing && String(currentChannel) === String(session.channelId)) {
+      session.usingStay = false;
+      return existing;
+    }
+    existing?.destroy?.();
+
+    const connection = voice.joinVoiceChannel({
+      channelId: String(session.channelId),
+      guildId: session.guildId,
+      adapterCreator: session.adapterCreator ?? session.guild?.voiceAdapterCreator,
+      selfDeaf: true,
+      selfMute: false,
+      group: session.guildId,
+    });
+    session.usingStay = false;
+    return connection;
+  }
+
+  async #releaseVoice(session) {
+    if (session.usingStay) {
+      // Treo lại như cũ: tự tắt tiếng, vẫn ở trong kênh.
+      await this.voiceStay?.join?.('hết nhạc, treo lại', { selfDeaf: true, selfMute: true });
+      return;
+    }
+    const voice = await this.#lib().catch(() => null);
+    const connection = voice?.getVoiceConnection?.(session.guildId);
+    connection?.destroy?.();
+  }
+
+  async #runQueue(session) {
+    if (session.playing) return;
+    session.playing = true;
+    session.stopped = false;
+
+    try {
+      while (session.tracks.length && !session.stopped) {
+        const track = session.tracks.shift();
+        session.current = track;
+
+        try {
+          await this.#playTrack(session, track);
+        } catch (error) {
+          this.logger?.warning?.(`Nhạc: bỏ qua bài ${track.url} — ${error?.message ?? error}`);
+          await this.#emit('error', {
+            guildId: session.guildId,
+            textChannelId: track.textChannelId,
+            track,
+            message: translateMusicError(error?.message ?? String(error)),
+          });
+          await this.#cleanupFiles(session, track);
+          session.current = null;
+          continue;
+        }
+
+        await this.#waitUntilFinished(session);
+        await this.#cleanupFiles(session, track);
+        session.current = null;
+      }
+
+      if (!session.stopped) {
+        await this.#emit('queueEnd', {
+          guildId: session.guildId,
+          textChannelId: session.textChannelId,
+        });
+      }
+      await this.#releaseVoice(session);
+      this.#sessions.delete(session.guildId);
+    } finally {
+      session.playing = false;
+    }
+  }
+
+  async #playTrack(session, track) {
+    const voice = await this.#lib();
+    this.#ytdlp ??= await this.media.ensureYtDlp({ binDir: path.join(path.dirname(this.musicDir), 'bin'), logger: this.logger });
+    this.#ffmpeg ??= await this.media.ensureFfmpeg({});
+
+    const info = await this.media.fetchInfo(this.#ytdlp, track.url);
+    track.title = info.title;
+    track.duration = info.duration;
+    track.uploader = info.uploader;
+
+    if (this.maxSeconds > 0 && track.duration > this.maxSeconds) {
+      throw new Error(
+        `Video dài ${formatDuration(track.duration)} — vượt giới hạn ${Math.round(this.maxSeconds / 60)} phút.`,
+      );
+    }
+
+    const base = `${session.guildId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const downloaded = await this.media.downloadAudio(this.#ytdlp, track.url, {
+      outDir: this.musicDir,
+      id: base,
+    });
+    track.files.push(downloaded);
+
+    const oggPath = path.join(this.musicDir, `${base}.ogg`);
+    await this.media.transcodeToOgg(this.#ffmpeg, downloaded, oggPath);
+    track.files.push(oggPath);
+
+    const connection = await this.#ensureVoice(session);
+    session.player ??= voice.createAudioPlayer({
+      behaviors: { noSubscriber: voice.NoSubscriberBehavior.Play },
+    });
+    const resource = voice.createAudioResource(this.media.openStream(oggPath), {
+      inputType: voice.StreamType.OggOpus,
+    });
+    connection.subscribe(session.player);
+    session.player.play(resource);
+
+    this.logger?.info?.(`Nhạc: đang phát "${track.title}" (${session.guildId}).`);
+    await this.#emit('start', {
+      guildId: session.guildId,
+      textChannelId: track.textChannelId,
+      track,
+      queueLength: session.tracks.length,
+    });
+  }
+
+  #waitUntilFinished(session) {
+    const player = session.player;
+    if (!player) return Promise.resolve();
+
+    return new Promise((resolve) => {
+      let timer = null;
+      const done = () => {
+        player.off('idle', done);
+        player.off('error', onError);
+        if (timer) this.timers.clearTimeout(timer);
+        resolve();
+      };
+      const onError = (error) => {
+        this.logger?.warning?.(`Nhạc: lỗi khi phát — ${error?.message ?? error}`);
+        done();
+      };
+      player.on('idle', done);
+      player.on('error', onError);
+
+      // Chốt an toàn: trình phát chết im lặng thì vẫn sang bài tiếp theo.
+      const limitMs = (this.maxSeconds + 300) * 1000;
+      timer = this.timers.setTimeout(done, limitMs);
+      timer?.unref?.();
+    });
+  }
+}

@@ -165,6 +165,11 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 /treothoat kenh:#phong-choi       # treo bot 24/7 trong kênh thoại, tự vào lại khi bị văng/kéo ra
 /treothoat                        # xem đang treo ở kênh nào
 /treothoat tat:true               # tắt treo 24/7 và rời kênh
+/nhac link:https://www.tiktok.com/@user/video/123...   # phát nhạc TikTok trong kênh thoại
+/nhac                             # xem đang phát gì + hàng đợi
+/nhac bo:true                     # bỏ bài đang phát
+/nhac dung:true                   # dừng nhạc và xoá hàng đợi
+/nhac roi:true                    # dừng nhạc và rời kênh thoại
 ```
 
 ---
@@ -194,6 +199,12 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 | `SETTINGS_PATH` | `data/settings.json` | Nơi lưu cấu hình đặt từ Discord (`/kenhlog`, `/treothoat`) |
 | `VOICE_STAY_247` | `true` | Cho phép treo 24/7 trong kênh thoại. `false` = tắt hẳn tính năng |
 | `VOICE_STAY_CHANNEL_ID` | *(trống)* | ID kênh thoại để treo sẵn từ Environment. Đặt bằng `/treothoat` trong Discord thì không cần biến này |
+| `MUSIC_ENABLED` | `true` | Bật tính năng phát nhạc TikTok (`/nhac`) |
+| `MUSIC_MAX_MINUTES` | `10` | Video dài hơn mức này sẽ bị bỏ qua |
+| `MUSIC_MAX_QUEUE` | `20` | Số bài tối đa trong hàng đợi |
+| `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
+| `YTDLP_PATH` | *(trống)* | Đường dẫn `yt-dlp` nếu máy đã có sẵn; trống = bot tự tải lần đầu |
+| `FFMPEG_PATH` | *(trống)* | Đường dẫn `ffmpeg` nếu máy đã có sẵn; trống = dùng binary của npm `ffmpeg-static` |
 | `GITHUB_TOKEN` | *(trống)* | Token GitHub của bạn để tăng hạn mức API (60 → 5.000 req/giờ). Không bắt buộc |
 
 ---
@@ -213,6 +224,30 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 - Token chỉ đọc từ biến môi trường; log đã che token (`***abcd`). `.gitignore` chặn `.env`,
   `data/accounts.json`, `node_modules`, `uploads/`.
 - Nhật ký thao tác quản trị (ai thêm/xoá tài khoản nào) ghi ra log mức `INFO`.
+
+---
+
+## 8b. Phát nhạc TikTok trong kênh thoại (`/nhac`)
+
+```
+/nhac link:https://www.tiktok.com/@user/video/7234567890123456789
+```
+
+- Link dán từ điện thoại (`vm.tiktok.com/...`, `vt.tiktok.com/...`) cũng được — bot tự theo dõi chuyển hướng.
+- Bot phát **trong kênh thoại đang treo 24/7**; nếu chưa bật treo thì phát trong kênh thoại của người gõ lệnh
+  và tự rời đi khi hết nhạc.
+- Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
+- Video bị giới hạn **10 phút** (`MUSIC_MAX_MINUTES`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
+
+**Cách hoạt động:** `yt-dlp` tải phần audio → `ffmpeg` chuyển sang Ogg/Opus → `@discordjs/voice` phát vào kênh.
+Lần đầu dùng bot **tự tải `yt-dlp` (~40 MB)** về `data/bin/` — không cần cài gì trên panel.
+`ffmpeg` là binary đi kèm npm `ffmpeg-static` (có sẵn sau `npm install`).
+
+**Quyền bot cần:** **Connect** + **Speak** ở kênh thoại đó. Không cần quyền Nói nếu chỉ treo 24/7.
+
+**Lưu ý:** file nhạc tải về được xoá ngay sau khi phát để không đầy ổ. TikTok có thể chặn IP của
+máy chủ nước ngoài (`IP address is blocked`) — khi đó link đó tạm không phát được, thử video khác.
+Sếp tự chịu trách nhiệm về bản quyền/nội dung mình phát, và nên xem lại điều khoản của TikTok.
 
 ---
 

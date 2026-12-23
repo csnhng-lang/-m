@@ -40,3 +40,7 @@ coverage/
 # token dạng file (dùng khi panel không cho đặt biến môi trường)
 token.txt
 token
+
+# file tải về lúc chạy (yt-dlp + nhạc tạm)
+data/bin/
+data/music/

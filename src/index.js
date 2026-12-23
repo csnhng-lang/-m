@@ -15,7 +15,7 @@ import { ActivityType, Client, Events, GatewayIntentBits, MessageType } from 'di
 
 import { CONTEXT_MENU_NAME, commandData, handleInteraction } from './commands.js';
 import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from './config.js';
-import { buildHelpEmbed, buildVoiceEventEmbed } from './embeds.js';
+import { buildErrorEmbed, buildHelpEmbed, buildNowPlayingEmbed, buildSuccessEmbed, buildVoiceEventEmbed } from './embeds.js';
 import { GitHubClient } from './github.js';
 import { MAX_TARGETS_PER_MESSAGE, renderProfile } from './render.js';
 import { VOICE_AUDIT, lookupVoiceAction } from './audit.js';
@@ -23,6 +23,7 @@ import { acquireLock } from './lock.js';
 import { SettingsStore } from './settings.js';
 import { PendingVoiceActions } from './voiceActions.js';
 import { VoiceStay } from './voiceStay.js';
+import { MusicPlayer } from './music.js';
 import { AccountStore, StoreError } from './store.js';
 import { VoiceTracker, planVoiceSync } from './voice.js';
 
@@ -102,6 +103,15 @@ export class AccountBot {
         return this.settings?.get('stayChannelId') ?? config.voiceStayChannelId ?? null;
       },
     });
+    // Phát nhạc TikTok trong kênh thoại
+    this.music = new MusicPlayer({
+      client: this.client,
+      logger: this.logger,
+      config,
+      voiceStay: this.voiceStay,
+      music: this.music,
+      notify: (type, payload) => this.#onMusicEvent(type, payload),
+    });
     this.ctx = {
       client: this.client,
       store: this.store,
@@ -111,6 +121,7 @@ export class AccountBot {
       settings: this.settings,
       voiceActions: this.voiceActions,
       voiceStay: this.voiceStay,
+      music: this.music,
       logger: this.logger,
     };
     this.#wireEvents();
@@ -185,6 +196,29 @@ export class AccountBot {
       member: state?.member ?? null,
       isAfk: Boolean(channel && guild?.afkChannelId && channel.id === guild.afkChannelId),
     };
+  }
+
+  /** Gửi thông báo phát nhạc ra kênh chat đã gõ lệnh. */
+  async #onMusicEvent(type, payload = {}) {
+    const channelId = payload.textChannelId;
+    if (!channelId) return;
+    const channel = await this.client.channels.fetch(String(channelId)).catch(() => null);
+    if (!channel || typeof channel.send !== 'function') return;
+
+    let embed = null;
+    if (type === 'start') {
+      embed = buildNowPlayingEmbed(payload.track, { queueLength: payload.queueLength ?? 0 });
+    } else if (type === 'queueEnd') {
+      embed = buildSuccessEmbed('Đã phát hết hàng đợi.', { title: '🎵 Hết nhạc' });
+    } else if (type === 'error') {
+      embed = buildErrorEmbed(`Bỏ qua bài này: ${payload.message ?? 'lỗi không rõ'}`, {
+        title: '🎵 Không phát được',
+      });
+    }
+    if (!embed) return;
+    await channel.send({ embeds: [embed] }).catch((error) => {
+      this.logger.warning?.(`Nhạc: không gửi được thông báo (${error?.message ?? error}).`);
+    });
   }
 
   async #onVoiceState(oldState, newState) {
@@ -358,6 +392,7 @@ export class AccountBot {
 
   async stop() {
     this.logger.info('Đang dừng bot...');
+    await this.music?.destroyAll().catch?.(() => {});
     this.voiceStay?.stop();
     if (this.heartbeat) clearInterval(this.heartbeat);
     await this.client.destroy();

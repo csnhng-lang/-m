@@ -26,7 +26,16 @@ Sau khi tick `bot`, danh sách quyền hiện ra bên dưới. Chỉ cần:
 
 **Tổng bit = `84992`** (thêm `128` = View Audit Log → **`85120`** nếu muốn bot báo ai ngắt/chuyển kênh thoại).
 
-❌ **Không** tick: `Administrator`, `Manage Server`, `Manage Roles`, `Manage Messages`, `Mention @everyone/Here`, `Attach Files`, `Connect`/`Speak` (voice), `Kick/Ban Members`. Bot này không cần bất kỳ quyền quản trị nào — cấp thừa chỉ tăng rủi ro.
+**Nếu dùng treo 24/7 / phát nhạc trong kênh thoại**, tick thêm 2 ô:
+
+| Quyền | Bit | Dùng để |
+|---|---|---|
+| **Connect** (Kết nối) | 1048576 | Vào kênh thoại để treo 24/7 / phát nhạc |
+| **Speak** (Nói) | 2097152 | Phát nhạc ra kênh thoại |
+
+**Tổng bit khi có cả thoại: `84992 + 1048576 + 2097152 = 3220720`** (thêm `128` nếu muốn log Audit → `3220848`).
+
+❌ **Không** tick: `Administrator`, `Manage Server`, `Manage Roles`, `Manage Messages`, `Mention @everyone/Here`, `Attach Files`, `Kick/Ban Members`. Bot này không cần bất kỳ quyền quản trị nào — cấp thừa chỉ tăng rủi ro.
 
 ## 3. Link mời sẵn
 
@@ -69,6 +78,7 @@ Cùng tab **Bot**, kiểm tra thêm:
 [ ] tick scope: bot + applications.commands
 [ ] quyền: View Channels, Send Messages, Embed Links, Read Message History  (= 84992)
 [ ] (tuỳ chọn) View Audit Log (= 128) — để báo ai ngắt kết nối / chuyển kênh thoại
+[ ] (nếu dùng treo 24/7 / phát nhạc) Connect (= 1048576) + Speak (= 2097152)
 [ ] tab Bot: MESSAGE CONTENT INTENT = ON
 [ ] tab Bot: SERVER MEMBERS INTENT = ON
 [ ] tab Bot: Requires OAuth2 Code Grant = OFF
@@ -133,7 +143,7 @@ Tổng bit: **84992** (hoặc **85120** nếu bật View Audit Log).
 | Manage Messages | Quản lý tin nhắn |
 | Mention @everyone, @here, and All Roles | Đề cập @everyone, @here và tất cả vai trò |
 | Attach Files | Đính kèm tệp |
-| Connect / Speak | Kết nối / Nói (thoại) |
+| Connect / Speak | Kết nối / Nói (thoại) — **cần** nếu dùng `/treothoat` hoặc `/nhac` |
 | Kick Members / Ban Members | Trục xuất thành viên / Cấm thành viên |
 | Moderate Members | Quản lý thành viên (timeout) |
 

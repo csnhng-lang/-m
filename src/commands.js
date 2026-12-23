@@ -21,6 +21,7 @@ import {
   buildVoiceStatsEmbed,
 } from './embeds.js';
 import { describeDiscordError } from './errors.js';
+import { formatDuration, parseMusicUrl } from './music.js';
 import { isStaffMember, renderProfile } from './render.js';
 import { ValidationError, fitText, sanitizeText } from './text.js';
 
@@ -141,6 +142,26 @@ export function commandData() {
       .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   ).toJSON();
 
+  const nhac = guildOnly(
+    new SlashCommandBuilder()
+      .setName('nhac')
+      .setDescription('Phát nhạc trong kênh thoại từ link TikTok')
+      .addStringOption((option) =>
+        option
+          .setName('link')
+          .setDescription('Link video TikTok (dán link chia sẻ cũng được)')
+          .setMaxLength(500),
+      )
+      .addBooleanOption((option) =>
+        option.setName('hangdoi').setDescription('Xem bài đang phát và hàng đợi'),
+      )
+      .addBooleanOption((option) => option.setName('bo').setDescription('Bỏ bài đang phát'))
+      .addBooleanOption((option) =>
+        option.setName('dung').setDescription('Dừng nhạc và xoá hàng đợi'),
+      )
+      .addBooleanOption((option) => option.setName('roi').setDescription('Dừng nhạc và rời kênh thoại')),
+  ).toJSON();
+
   const help = guildOnly(
     new SlashCommandBuilder().setName('help').setDescription('Hướng dẫn dùng bot'),
   ).toJSON();
@@ -220,7 +241,18 @@ export function commandData() {
     new ContextMenuCommandBuilder().setName(CONTEXT_MENU_NAME).setType(ApplicationCommandType.User),
   ).toJSON();
 
-  return [whois, help, taikhoan, thoigian, kenhlog, treothoat, ngatketnoi, chuyenkenh, contextMenu];
+  return [
+    whois,
+    help,
+    taikhoan,
+    thoigian,
+    kenhlog,
+    treothoat,
+    nhac,
+    ngatketnoi,
+    chuyenkenh,
+    contextMenu,
+  ];
 }
 
 // --------------------------------------------------------------------------- //
@@ -663,6 +695,163 @@ export async function handleMoveMember(interaction, ctx) {
   });
 }
 
+/** Người gõ lệnh có quyền điều khiển nhạc không (đang ở cùng kênh hoặc là staff). */
+function canControlMusic(interaction, ctx, channelId) {
+  const memberChannel = interaction.member?.voice?.channelId ?? null;
+  if (channelId && memberChannel && String(memberChannel) === String(channelId)) return true;
+  return isStaffMember(interaction.member, ctx.config);
+}
+
+function buildQueueText(status) {
+  const lines = [];
+  if (status.current) {
+    const name = status.current.title ?? 'đang tải…';
+    const length = status.current.duration ? ` · ${formatDuration(status.current.duration)}` : '';
+    lines.push(`▶️ Đang phát: ${name}${length}`);
+  } else {
+    lines.push('⏸️ Chưa phát bài nào.');
+  }
+  if (status.tracks.length) {
+    lines.push('');
+    lines.push(`Hàng đợi (${status.tracks.length}):`);
+    status.tracks.slice(0, 10).forEach((track, index) => {
+      lines.push(`${index + 1}. ${track.title ?? track.url}`);
+    });
+    if (status.tracks.length > 10) lines.push(`… và ${status.tracks.length - 10} bài nữa`);
+  }
+  return lines.join('\n');
+}
+
+/** Đoạn thông báo chung cho các trường hợp không cần gọi mạng. */
+async function replyMusic(interaction, embed) {
+  await interaction.editReply({ embeds: [embed] });
+}
+
+/** `/nhac` — phát nhạc TikTok trong kênh thoại (có hàng đợi). */
+export async function handleMusicCommand(interaction, ctx) {
+  const link = interaction.options.getString('link');
+  const showQueue = interaction.options.getBoolean('hangdoi') ?? false;
+  const skip = interaction.options.getBoolean('bo') ?? false;
+  const stop = interaction.options.getBoolean('dung') ?? false;
+  const leave = interaction.options.getBoolean('roi') ?? false;
+
+  await interaction.deferReply({ ephemeral: !link });
+
+  const music = ctx.music ?? null;
+  if (!music) {
+    await replyMusic(interaction, buildErrorEmbed('Tính năng phát nhạc chưa bật trên bot này.'));
+    return;
+  }
+
+  const guildId = interaction.guildId;
+  const status = music.status(guildId);
+
+  if (leave || stop) {
+    if (!status.current && !status.tracks.length) {
+      await replyMusic(interaction, buildSuccessEmbed('Hiện không có bài nào đang phát.'));
+      return;
+    }
+    if (!canControlMusic(interaction, ctx, status.channelId)) {
+      await replyMusic(
+        interaction,
+        buildErrorEmbed(
+          'Bạn phải ở cùng kênh thoại với bot (hoặc có quyền Quản lý server) mới dừng được nhạc.',
+        ),
+      );
+      return;
+    }
+    const stayChannel = ctx.settings?.get('stayChannelId') ?? ctx.config.voiceStayChannelId ?? null;
+    if (leave && stayChannel) {
+      await music.stop(guildId);
+      await replyMusic(
+        interaction,
+        buildSuccessEmbed(
+          'Đã dừng nhạc. Bot vẫn treo 24/7 ở kênh thoại — muốn cho bot rời hẳn thì dùng lệnh /treothoat tat:true.',
+        ),
+      );
+      return;
+    }
+    await music.leave(guildId);
+    await replyMusic(
+      interaction,
+      buildSuccessEmbed(
+        leave ? 'Đã dừng nhạc và cho bot rời kênh thoại.' : 'Đã dừng nhạc và xoá hàng đợi.',
+      ),
+    );
+    return;
+  }
+
+  if (skip) {
+    if (!status.current) {
+      await replyMusic(interaction, buildSuccessEmbed('Hiện không có bài nào đang phát.'));
+      return;
+    }
+    if (!canControlMusic(interaction, ctx, status.channelId)) {
+      await replyMusic(
+        interaction,
+        buildErrorEmbed(
+          'Bạn phải ở cùng kênh thoại với bot (hoặc có quyền Quản lý server) mới bỏ bài được.',
+        ),
+      );
+      return;
+    }
+    music.skip(guildId);
+    await replyMusic(interaction, buildSuccessEmbed('Đã bỏ bài đang phát.'));
+    return;
+  }
+
+  if (!link) {
+    await replyMusic(
+      interaction,
+      buildSuccessEmbed(buildQueueText(status), {
+        title: showQueue ? '🎶 Hàng đợi nhạc' : '🎶 Nhạc trong kênh thoại',
+      }),
+    );
+    return;
+  }
+
+  const parsed = parseMusicUrl(link);
+  if (!parsed.ok) {
+    await replyMusic(interaction, buildErrorEmbed(parsed.reason));
+    return;
+  }
+
+  const stayChannel = ctx.settings?.get('stayChannelId') ?? ctx.config.voiceStayChannelId ?? null;
+  const memberChannel = interaction.member?.voice?.channelId ?? null;
+  const channelId = stayChannel ?? memberChannel;
+  if (!channelId) {
+    await replyMusic(
+      interaction,
+      buildErrorEmbed(
+        'Bạn chưa vào kênh thoại nào. Vào một kênh thoại rồi gõ lại, hoặc bật treo 24/7 bằng /treothoat.',
+      ),
+    );
+    return;
+  }
+
+  try {
+    const { position } = await music.enqueue({
+      guildId,
+      guild: interaction.guild,
+      channelId,
+      adapterCreator: interaction.guild?.voiceAdapterCreator ?? null,
+      textChannelId: interaction.channelId,
+      url: parsed.url,
+      requesterId: interaction.user.id,
+      requesterName: interaction.user.username,
+    });
+    await replyMusic(
+      interaction,
+      buildSuccessEmbed(
+        `Đã thêm bài vào hàng đợi (vị trí ${position}).\nĐang tải nhạc — bot sẽ phát trong <#${channelId}> ngay khi xong.`,
+        { title: '🎵 Đã nhận link' },
+      ),
+    );
+  } catch (error) {
+    await replyMusic(interaction, buildErrorEmbed(error?.message ?? String(error)));
+  }
+}
+
 /** `/treothoat` — bật/tắt treo 24/7 trong kênh thoại. */
 export async function handleStayCommand(interaction, ctx) {
   await interaction.deferReply({ ephemeral: true });
@@ -743,6 +932,9 @@ export async function handleInteraction(interaction, ctx) {
         return;
       case 'treothoat':
         await handleStayCommand(interaction, ctx);
+        return;
+      case 'nhac':
+        await handleMusicCommand(interaction, ctx);
         return;
       case 'ngatketnoi':
         await handleDisconnect(interaction, ctx);

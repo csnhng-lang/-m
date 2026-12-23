@@ -212,6 +212,11 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     // Treo 24/7 trong kênh thoại
     voiceStayEnabled: getBool(env, 'VOICE_STAY_247', true),
     voiceStayChannelId: getSnowflake(env, 'VOICE_STAY_CHANNEL_ID'),
+    // Phát nhạc trong kênh thoại (link TikTok)
+    musicEnabled: getBool(env, 'MUSIC_ENABLED', true),
+    musicMaxMinutes: getInt(env, 'MUSIC_MAX_MINUTES', 10),
+    musicMaxQueue: getInt(env, 'MUSIC_MAX_QUEUE', 20),
+    musicDir: String(env.MUSIC_DIR ?? 'data/music').trim(),
     voiceNotifyJoin: getBool(env, 'VOICE_NOTIFY_JOIN', true),
     voiceNotifyLeave: getBool(env, 'VOICE_NOTIFY_LEAVE', true),
     voiceAllowedIds: getIdList(env, 'THOIGIAN_ALLOWED_IDS', DEFAULT_THOIGIAN_ALLOWED_IDS),
@@ -240,6 +245,10 @@ export function redactConfig(config) {
     voiceNotifyEnabled: config.voiceNotifyEnabled,
     voiceAllowedIds: config.voiceAllowedIds,
     voiceStayEnabled: config.voiceStayEnabled,
+    musicEnabled: config.musicEnabled,
+    musicMaxMinutes: config.musicMaxMinutes,
+    musicMaxQueue: config.musicMaxQueue,
+    musicDir: config.musicDir,
     voiceStayChannelId: config.voiceStayChannelId,
     voiceLogChannelId: config.voiceLogChannelId,
     voiceLogPath: config.voiceLogPath,

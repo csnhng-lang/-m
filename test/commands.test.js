@@ -15,7 +15,7 @@ const data = commandData();
 const byName = (name) => data.find((command) => command.name === name);
 
 describe('commandData', () => {
-  it('có đủ 9 lệnh', () => {
+  it('có đủ 10 lệnh', () => {
     assert.deepEqual(
       data.map((command) => command.name).sort(),
       [
@@ -26,6 +26,7 @@ describe('commandData', () => {
         'taikhoan',
         'thoigian',
         'treothoat',
+        'nhac',
         'whois',
         CONTEXT_MENU_NAME,
       ].sort(),
@@ -40,6 +41,20 @@ describe('commandData', () => {
     assert.ok(!kenh.required);
     assert.ok(command.options.find((option) => option.name === 'tat'));
     assert.equal(Number(command.default_member_permissions), Number(PermissionFlagsBits.ManageGuild));
+  });
+
+  it('/nhac có link + các cờ điều khiển, ai cũng dùng được', () => {
+    const command = byName('nhac');
+    assert.ok(command);
+    const names = command.options.map((option) => option.name);
+    assert.deepEqual(names, ['link', 'hangdoi', 'bo', 'dung', 'roi']);
+    const link = command.options.find((option) => option.name === 'link');
+    assert.equal(link.type, 3); // STRING
+    assert.ok(!link.required);
+    for (const flag of ['hangdoi', 'bo', 'dung', 'roi']) {
+      assert.equal(command.options.find((option) => option.name === flag).type, 5); // BOOLEAN
+    }
+    assert.ok(command.default_member_permissions === undefined);
   });
 
   it('/ngatketnoi có user bắt buộc và ly_do tuỳ chọn', () => {

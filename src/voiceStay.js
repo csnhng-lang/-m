@@ -42,6 +42,8 @@ export class VoiceStay {
     this.timers = timers;
     this.voiceLib = voiceLib;
     this.joinedChannelId = null;
+    this.selfDeaf = true;
+    this.selfMute = true;
   }
 
   async #lib() {
@@ -60,7 +62,16 @@ export class VoiceStay {
   }
 
   /** Vào kênh (hoặc vào lại nếu đang ở kênh khác). */
-  async join(reasonLabel = 'khởi động') {
+  /** Kết nối thoại hiện tại (dùng cho trình phát nhạc). */
+  get connection() {
+    return this.#connection;
+  }
+
+  get muted() {
+    return this.selfMute;
+  }
+
+  async join(reasonLabel = 'khởi động', { selfDeaf = true, selfMute = true } = {}) {
     const channelId = this.getChannelId?.();
     if (!channelId) {
       this.logger?.info?.('Treo 24/7: chưa cấu hình kênh thoại — bỏ qua.');
@@ -99,12 +110,14 @@ export class VoiceStay {
         channelId: channel.id,
         guildId: channel.guild.id,
         adapterCreator: channel.guild.voiceAdapterCreator,
-        selfDeaf: true,
-        selfMute: true,
+        selfDeaf,
+        selfMute,
         group: channel.guild.id,
       });
       this.#connection = connection;
       this.joinedChannelId = channel.id;
+      this.selfDeaf = selfDeaf;
+      this.selfMute = selfMute;
 
       connection.on?.('stateChange', (oldState, newState) => {
         if (this.#stopping) return;
@@ -140,7 +153,7 @@ export class VoiceStay {
     this.logger?.info?.(`Treo 24/7: thử vào lại sau ${Math.round(delay / 1000)} giây (lần ${this.#attempt}).`);
     this.#timer = this.timers.setTimeout(() => {
       this.#timer = null;
-      void this.join('vào lại');
+      void this.join('vào lại', { selfDeaf: this.selfDeaf, selfMute: this.selfMute });
     }, delay);
     this.#timer?.unref?.();
   }

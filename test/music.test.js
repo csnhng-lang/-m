@@ -1,0 +1,224 @@
+/**
+ * Test phần phát nhạc TikTok: kiểm tra link, hàng đợi, giới hạn thời lượng.
+ * Tất cả dùng giả lập — không gọi mạng, không cần Discord thật.
+ */
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { MusicPlayer, formatDuration, parseMusicUrl } from '../src/music.js';
+import { describeYtDlpError, ytdlpUrlFor } from '../src/media.js';
+
+function fakeLogger() {
+  const lines = [];
+  return {
+    lines,
+    info: (m) => lines.push(`INFO ${m}`),
+    warning: (m) => lines.push(`WARN ${m}`),
+    error: (m) => lines.push(`ERROR ${m}`),
+  };
+}
+
+function fakeVoiceLib() {
+  const played = [];
+  const connection = {
+    subscribe: () => {},
+    destroy: () => {},
+    joinConfig: {},
+  };
+  return {
+    played,
+    connection,
+    StreamType: { OggOpus: 'ogg/opus' },
+    NoSubscriberBehavior: { Play: 'play' },
+    getVoiceConnection: () => null,
+    joinVoiceChannel: () => connection,
+    createAudioResource: (stream, options) => ({ stream, options }),
+    createAudioPlayer: () => {
+      const player = {
+        handlers: {},
+        on(event, handler) {
+          (this.handlers[event] ??= []).push(handler);
+        },
+        off(event, handler) {
+          this.handlers[event] = (this.handlers[event] ?? []).filter((item) => item !== handler);
+        },
+        play(resource) {
+          played.push(resource);
+          // phát xong ngay để hàng đợi chạy tiếp
+          setImmediate(() => (this.handlers.idle ?? []).forEach((handler) => handler()));
+        },
+        stop() {
+          (this.handlers.idle ?? []).forEach((handler) => handler());
+        },
+      };
+      return player;
+    },
+  };
+}
+
+function makePlayer(overrides = {}) {
+  const {
+    config: configOverride = {},
+    voiceLib = fakeVoiceLib(),
+    media: mediaOverride = {},
+    ...rest
+  } = overrides;
+  const events = [];
+  const media = {
+    ensureYtDlp: async () => 'yt-dlp',
+    ensureFfmpeg: async () => 'ffmpeg',
+    fetchInfo: async () => ({ id: '1', title: 'Bài test', duration: 30, uploader: 'ai đó', webpageUrl: 'x' }),
+    downloadAudio: async () => '/tmp/fake.mp4',
+    transcodeToOgg: async () => '/tmp/fake.ogg',
+    removeQuietly: async () => {},
+    openStream: () => ({ fake: 'stream', destroy: () => {} }),
+    ...mediaOverride,
+  };
+  const player = new MusicPlayer({
+    logger: fakeLogger(),
+    voiceLib,
+    config: {
+      musicEnabled: true,
+      musicMaxQueue: 3,
+      musicMaxMinutes: 10,
+      musicDir: 'data/music',
+      ...configOverride,
+    },
+    notify: (type, payload) => events.push({ type, payload }),
+    media,
+    ...rest,
+  });
+  player.__fake = { events, media, voiceLib };
+  return player;
+}
+
+const GUILD = '123456789012345678';
+
+describe('parseMusicUrl', () => {
+  it('nhận link TikTok đầy đủ', () => {
+    const result = parseMusicUrl('https://www.tiktok.com/@user/video/7234567890123456789');
+    assert.equal(result.ok, true);
+    assert.match(result.url, /^https:\/\/www\.tiktok\.com\/@user\/video\//);
+  });
+
+  it('nhận link rút gọn và tự thêm https', () => {
+    assert.equal(parseMusicUrl('vm.tiktok.com/ZMabc123/').ok, true);
+    assert.equal(parseMusicUrl('http://tiktok.com/@a/video/1').ok, true);
+  });
+
+  it('từ chối link không phải TikTok', () => {
+    const result = parseMusicUrl('https://www.youtube.com/watch?v=abc');
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /TikTok/);
+  });
+
+  it('từ chối chuỗi rỗng hoặc rác', () => {
+    assert.equal(parseMusicUrl('').ok, false);
+    assert.equal(parseMusicUrl('không phải link').ok, false);
+  });
+});
+
+describe('formatDuration / lỗi yt-dlp', () => {
+  it('đổi giây sang câu tiếng Việt', () => {
+    assert.equal(formatDuration(45), '45 giây');
+    assert.equal(formatDuration(60), '1 phút');
+    assert.equal(formatDuration(192), '3 phút 12 giây');
+    assert.equal(formatDuration(0), '0 giây');
+  });
+
+  it('dịch lỗi hay gặp', () => {
+    assert.match(describeYtDlpError({ stderr: 'ERROR: Your IP address is blocked from accessing this post' }), /chặn IP/);
+    assert.match(describeYtDlpError({ stderr: 'ERROR: Unsupported URL: https://x' }), /Link này không được hỗ trợ/);
+    assert.match(describeYtDlpError({ stderr: '', timedOut: true }), /quá lâu/);
+  });
+
+  it('chọn đúng binary yt-dlp theo kiến trúc', () => {
+    assert.match(ytdlpUrlFor('x64'), /yt-dlp_linux$/);
+    assert.match(ytdlpUrlFor('arm64'), /aarch64$/);
+    assert.match(ytdlpUrlFor('mips'), /yt-dlp_linux$/);
+  });
+});
+
+describe('MusicPlayer', () => {
+  it('thêm bài vào hàng đợi và phát', async () => {
+    const player = makePlayer();
+    const { position } = await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url: 'https://www.tiktok.com/@a/video/1',
+    });
+    assert.equal(position, 1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const types = player.__fake.events.map((event) => event.type);
+    assert.ok(types.includes('start'), `sự kiện: ${types.join(',')}`);
+  });
+
+  it('từ chối link không phải TikTok ngay từ đầu', async () => {
+    const player = makePlayer();
+    await assert.rejects(
+      player.enqueue({ guildId: GUILD, channelId: '1', url: 'https://facebook.com/x' }),
+      /TikTok/,
+    );
+  });
+
+  it('chặn khi hàng đợi đầy', async () => {
+    const player = makePlayer({
+      media: {
+        fetchInfo: () => new Promise(() => {}), // treo để không phát xong
+      },
+    });
+    await player.enqueue({ guildId: GUILD, channelId: '1', url: 'https://tiktok.com/@a/video/1' });
+    await new Promise((resolve) => setImmediate(resolve));
+    await player.enqueue({ guildId: GUILD, channelId: '1', url: 'https://tiktok.com/@a/video/2' });
+    await player.enqueue({ guildId: GUILD, channelId: '1', url: 'https://tiktok.com/@a/video/3' });
+    await assert.rejects(
+      player.enqueue({ guildId: GUILD, channelId: '1', url: 'https://tiktok.com/@a/video/4' }),
+      /đủ 3 bài/,
+    );
+  });
+
+  it('bỏ bài quá dài và báo lỗi ra kênh chat', async () => {
+    const player = makePlayer({
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Dài', duration: 3600, uploader: null, webpageUrl: 'x' }),
+      },
+    });
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      textChannelId: '777',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const errorEvent = player.__fake.events.find((event) => event.type === 'error');
+    assert.ok(errorEvent);
+    assert.match(errorEvent.payload.message, /vượt giới hạn/);
+    assert.equal(errorEvent.payload.textChannelId, '777');
+  });
+
+  it('tắt tính năng thì không nhận bài', async () => {
+    const player = makePlayer({ config: { musicEnabled: false } });
+    await assert.rejects(
+      player.enqueue({ guildId: GUILD, channelId: '1', url: 'https://tiktok.com/@a/video/1' }),
+      /đang tắt/,
+    );
+  });
+
+  it('status trả về hàng đợi hiện tại, skip/stop/leave hoạt động', async () => {
+    const player = makePlayer({ media: { fetchInfo: () => new Promise(() => {}) } });
+    await player.enqueue({ guildId: GUILD, channelId: '1', url: 'https://tiktok.com/@a/video/1' });
+    await player.enqueue({ guildId: GUILD, channelId: '1', url: 'https://tiktok.com/@a/video/2' });
+
+    const status = player.status(GUILD);
+    assert.equal(status.tracks.length >= 1, true);
+    assert.equal(player.status('không có').current, null);
+
+    assert.equal(await player.leave(GUILD), true);
+    assert.equal(player.status(GUILD).current, null);
+    assert.equal(player.skip(GUILD), false);
+    assert.equal(await player.stop(GUILD), false);
+  });
+});

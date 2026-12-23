@@ -212,6 +212,10 @@ VOICE_NOTIFY_LEAVE=true
 # Treo 24/7 trong kênh thoại (không bắt buộc — đặt bằng /treothoat trong Discord cũng được)
 VOICE_STAY_247=true
 VOICE_STAY_CHANNEL_ID=
+# Phát nhạc TikTok trong kênh thoại
+MUSIC_ENABLED=true
+MUSIC_MAX_MINUTES=10
+MUSIC_MAX_QUEUE=20
 THOIGIAN_ALLOWED_IDS=1406151499066900652
 ```
 
@@ -301,6 +305,48 @@ Không cần quyền Nói. Nếu thiếu, bot ghi log `Treo 24/7: không vào đ
 
 Lưu ý: bot phải **thấp hơn** không ai ở trên nó về vai trò để không bị người khác kéo ra liên tục —
 nếu có người cố tình kéo ra, bot sẽ vào lại ngay, có thể lặp vài lần.
+
+### Phát nhạc TikTok trong kênh thoại (`/nhac`)
+
+| Việc | Lệnh (gõ trong Discord) |
+|---|---|
+| Phát một video TikTok | `/nhac link:https://www.tiktok.com/@user/video/123...` |
+| Xem đang phát + hàng đợi | `/nhac` |
+| Bỏ bài đang phát | `/nhac bo:true` |
+| Dừng và xoá hàng đợi | `/nhac dung:true` |
+| Dừng và rời kênh | `/nhac roi:true` |
+
+Bot phát **trong kênh đang treo 24/7** nếu đã bật `/treothoat`; nếu chưa thì phát trong kênh thoại
+của người gõ lệnh và tự rời khi hết nhạc.
+
+#### Cần gì trên panel
+
+| Thứ | Cách có |
+|---|---|
+| `ffmpeg` | **Không cần cài** — đi kèm npm `ffmpeg-static` sau `npm install` (binary ~80 MB trong `node_modules`) |
+| `yt-dlp` | **Không cần cài** — lần đầu dùng bot tự tải (~40 MB) về `data/bin/yt-dlp` |
+| Quyền bot | **Connect** + **Speak** ở kênh thoại |
+| Dung lượng | ~1–5 MB mỗi bài, xoá ngay sau khi phát. Đặt `MUSIC_DIR` vào vùng bền nếu muốn |
+
+Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` trỏ tới một file `yt-dlp` có sẵn
+(ví dụ tải sẵn rồi upload qua File Manager của panel).
+
+#### Lỗi thường gặp
+
+| Bot báo | Nguyên nhân / cách sửa |
+|---|---|
+| *TikTok đang chặn IP máy chủ bot…* | TikTok chặn IP datacenter — thử video khác, hoặc chấp nhận là link đó không phát được |
+| *Bot thiếu quyền Kết nối hoặc Nói…* | Cấp **Connect** + **Speak** cho vai trò bot ở kênh thoại |
+| *Video dài … vượt giới hạn 10 phút* | Tăng `MUSIC_MAX_MINUTES` nếu muốn |
+| *Không tìm thấy ffmpeg* | Chạy lại `npm install` trên panel (cần `ffmpeg-static` trong `package.json`) |
+| *Thiếu yt-dlp và không tải được…* | Panel chặn mạng ra ngoài → đặt `YTDLP_PATH` |
+| *Hiện bot chỉ phát nhạc từ link TikTok* | Dán đúng link `tiktok.com`, `vm.tiktok.com`… |
+
+#### Đã kiểm chứng
+
+Chạy thật trên bản `303ff89`+ với link TikTok công khai:
+`yt-dlp` lấy audio 24 giây (376 KB) → `ffmpeg` chuyển Ogg/Opus (299 KB) → `@discordjs/voice`
+nhận đúng `ogg/opus`. File tạm được xoá sau khi phát.
 
 ### Ghi lý do khi ngắt
 
