@@ -209,6 +209,51 @@ export async function downloadAudio(
   return path.join(outDir, files.sort().at(-1));
 }
 
+/**
+ * Mở luồng Ogg/Opus từ file để phát NGAY.
+ *
+ * Khác `transcodeToOgg`: hàm này không chờ chuyển mã xong cả bài — ffmpeg đọc file và ghi dần
+ * ra pipe, `@discordjs/voice` phát luôn phần đã có. Nhờ vậy nhạc lên loa sau ~1 giây thay vì
+ * phải chờ chuyển mã hết bài (bài 3 phút là chậm hơn chục giây, video dài càng lâu).
+ *
+ * @returns {{stream: import('node:stream').Readable, process: object, kill: () => void}}
+ */
+export function openOpusStream(ffmpeg, input, { bitrate = '96k', spawnImpl = spawn } = {}) {
+  const args = [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-nostdin',
+    '-i',
+    input,
+    '-vn',
+    '-c:a',
+    'libopus',
+    '-b:a',
+    bitrate,
+    '-ar',
+    '48000',
+    '-ac',
+    '2',
+    '-f',
+    'opus',
+    'pipe:1',
+  ];
+
+  const child = spawnImpl(ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  // Nuốt stderr, nếu không ffmpeg có thể bị treo khi pipe đầy.
+  child?.stderr?.resume?.();
+  child?.on?.('error', () => {});
+  const kill = () => {
+    try {
+      child?.kill?.('SIGKILL');
+    } catch {
+      /* tiến trình đã chết */
+    }
+  };
+  return { stream: child?.stdout ?? null, process: child, kill };
+}
+
 /** Chuyển file bất kỳ sang Ogg/Opus (định dạng Discord phát được). */
 export async function transcodeToOgg(
   ffmpeg,

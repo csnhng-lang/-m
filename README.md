@@ -259,6 +259,10 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 
 **Cách hoạt động:** `yt-dlp` tải phần audio → `ffmpeg` chuyển sang Ogg/Opus → `@discordjs/voice` (kèm
 `@snazzah/davey` cho giao thức DAVE mà Discord bắt buộc từ 2025) phát vào kênh.
+
+**Tốc độ:** bot phát **ngay khi có dữ liệu** — `ffmpeg` ghi Opus ra pipe và `@discordjs/voice` phát luôn,
+không chờ chuyển mã hết bài (bài 5 phút: trước ~10 giây, nay ~0,1 giây). Bot cũng vào kênh thoại **song song**
+với lúc tải nhạc và tự tải sẵn `yt-dlp` lúc khởi động, nên lần `/nhac` đầu tiên không phải chờ 40 MB.
 Lần đầu dùng bot **tự tải `yt-dlp` (~40 MB)** về `data/bin/` — không cần cài gì trên panel.
 `ffmpeg` là binary đi kèm npm `ffmpeg-static` (có sẵn sau `npm install`).
 

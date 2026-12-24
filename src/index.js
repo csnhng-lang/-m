@@ -34,7 +34,7 @@ import { PendingVoiceActions } from './voiceActions.js';
 import { VoiceStay } from './voiceStay.js';
 import { MusicPlayer } from './music.js';
 import { MusicLibrary } from './musicLibrary.js';
-import { checkMediaTools } from './media.js';
+import { checkMediaTools, ensureYtDlp } from './media.js';
 import { AccountStore, StoreError } from './store.js';
 import { VoiceTracker, planVoiceSync } from './voice.js';
 
@@ -596,6 +596,13 @@ export class AccountBot {
         this.logger.warning(
           'Nhạc: thiếu ffmpeg nên /nhac sẽ báo lỗi. Cách sửa: Redeploy để npm install cài ffmpeg-static, hoặc đặt FFMPEG_PATH.',
         );
+      }
+      if (!tools.ytdlp) {
+        // Tải sẵn yt-dlp ngay khi khởi động để lần /nhac đầu tiên không phải chờ tải ~40 MB.
+        const binDir = join(dirname(this.config.musicDir ?? 'data/music'), 'bin');
+        void ensureYtDlp({ binDir, logger: this.logger })
+          .then((bin) => this.logger.info(`Nhạc: đã chuẩn bị yt-dlp (${bin}).`))
+          .catch((error) => this.logger.warning(`Nhạc: chưa tải được yt-dlp (${error?.message ?? error}).`));
       }
     } catch (error) {
       this.logger.warning(`Nhạc: không kiểm tra được công cụ (${error?.message ?? error}).`);

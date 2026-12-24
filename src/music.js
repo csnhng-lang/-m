@@ -19,6 +19,7 @@ import {
   ensureFfmpeg,
   ensureYtDlp,
   fetchInfo,
+  openOpusStream,
   removeQuietly,
   transcodeToOgg,
 } from './media.js';
@@ -117,6 +118,7 @@ export class MusicPlayer {
       transcodeToOgg,
       removeQuietly,
       openStream: (file) => createReadStream(file),
+      openOpusStream,
       ...media,
     };
     this.musicDir = config.musicDir ?? 'data/music';
@@ -284,6 +286,8 @@ export class MusicPlayer {
     const session = this.#sessions.get(String(guildId));
     if (!session?.current) return false;
     session.player?.stop(true);
+    session.stream?.kill?.();
+    session.stream = null;
     return true;
   }
 
@@ -295,6 +299,8 @@ export class MusicPlayer {
     session.stopped = true;
     session.tracks.length = 0;
     session.player?.stop(true);
+    session.stream?.kill?.();
+    session.stream = null;
     await this.#cleanupFiles(session);
     await this.#releaseVoice(session);
     this.#sessions.delete(key);
@@ -425,6 +431,8 @@ export class MusicPlayer {
         }
 
         await this.#waitUntilFinished(session);
+        session.stream?.kill?.();
+        session.stream = null;
         await this.#cleanupFiles(session, track);
         session.current = null;
       }
@@ -468,6 +476,7 @@ export class MusicPlayer {
     this.#ytdlp ??= await this.media.ensureYtDlp({ binDir: path.join(path.dirname(this.musicDir), 'bin'), logger: this.logger });
     this.#ffmpeg ??= await this.media.ensureFfmpeg({});
 
+    const startedAt = Date.now();
     const info = await this.media.fetchInfo(this.#ytdlp, track.url);
     track.title = info.title;
     track.duration = info.duration;
@@ -487,8 +496,13 @@ export class MusicPlayer {
         textChannelId: track.textChannelId,
         track,
       });
-    }, 20000);
+    }, 3000);
     slowTimer?.unref?.();
+
+    // Vào kênh thoại SONG SONG với lúc tải nhạc — trước đây bot tải xong, chuyển mã xong mới
+    // vào kênh nên thời gian chờ bị cộng dồn.
+    const connectionPromise = this.#ensureVoice(session);
+    connectionPromise.catch(() => {}); // tránh unhandled rejection nếu tải nhạc lỗi trước
 
     let downloaded;
     try {
@@ -500,22 +514,40 @@ export class MusicPlayer {
       if (slowTimer) this.timers.clearTimeout(slowTimer);
     }
     track.files.push(downloaded);
+    const downloadedMs = Date.now() - startedAt;
 
-    const oggPath = path.join(this.musicDir, `${base}.ogg`);
-    await this.media.transcodeToOgg(this.#ffmpeg, downloaded, oggPath);
-    track.files.push(oggPath);
+    const connection = await connectionPromise;
 
-    const connection = await this.#ensureVoice(session);
+    // Mở luồng Opus và phát luôn: KHÔNG chờ chuyển mã hết bài như trước.
+    const live = this.media.openOpusStream
+      ? this.media.openOpusStream(this.#ffmpeg, downloaded)
+      : null;
+
+    let resourceStream = live?.stream ?? null;
+    if (!resourceStream) {
+      // Máy không cho mở luồng (hiếm) — quay lại cách cũ: chuyển mã ra file rồi phát.
+      const oggPath = path.join(this.musicDir, `${base}.ogg`);
+      await this.media.transcodeToOgg(this.#ffmpeg, downloaded, oggPath);
+      track.files.push(oggPath);
+      resourceStream = this.media.openStream(oggPath);
+    } else {
+      session.stream = live;
+    }
+
     session.player ??= voice.createAudioPlayer({
       behaviors: { noSubscriber: voice.NoSubscriberBehavior.Play },
     });
-    const resource = voice.createAudioResource(this.media.openStream(oggPath), {
+    const resource = voice.createAudioResource(resourceStream, {
       inputType: voice.StreamType.OggOpus,
     });
     connection.subscribe(session.player);
     session.player.play(resource);
 
-    this.logger?.info?.(`Nhạc: đang phát "${track.title}" (${session.guildId}).`);
+    this.logger?.info?.(
+      `Nhạc: đang phát "${track.title}" (${session.guildId}) — chờ ${(
+        (Date.now() - startedAt) / 1000
+      ).toFixed(1)}s (tải ${(downloadedMs / 1000).toFixed(1)}s).`,
+    );
     await this.#emit('start', {
       guildId: session.guildId,
       textChannelId: track.textChannelId,

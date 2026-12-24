@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
-import { checkMediaTools, downloadAudio, ensureYtDlp, transcodeToOgg } from '../src/media.js';
+import { checkMediaTools, downloadAudio, ensureYtDlp, openOpusStream, transcodeToOgg } from '../src/media.js';
 
 const tmpRoot = path.join(os.tmpdir(), `media-test-${process.pid}`);
 
@@ -165,5 +165,29 @@ describe('checkMediaTools', () => {
       runner: async () => ({ code: -1, stdout: '', stderr: 'ENOENT' }),
     });
     assert.equal(tools.ytdlp, file);
+  });
+});
+
+describe('openOpusStream', () => {
+  it('gọi ffmpeg ghi Opus ra pipe để phát ngay', () => {
+    const calls = [];
+    const fakeSpawn = (command, args, options) => {
+      calls.push({ command, args, options });
+      return { stdout: { fake: 'stdout' }, stderr: { resume: () => {} }, on: () => {}, kill: () => (calls.killed = true) };
+    };
+
+    const handle = openOpusStream('ffmpeg', '/tmp/in.mp4', { spawnImpl: fakeSpawn });
+
+    assert.equal(calls.length, 1);
+    const { command, args } = calls[0];
+    assert.equal(command, 'ffmpeg');
+    assert.ok(args.includes('-i') && args.includes('/tmp/in.mp4'));
+    assert.equal(args.at(-1), 'pipe:1', 'phải ghi ra pipe');
+    assert.ok(args.includes('libopus'), 'phải dùng libopus');
+    assert.ok(args.includes('opus') && args.includes('-f'), 'phải đóng gói Ogg/Opus');
+    assert.equal(handle.stream.fake, 'stdout');
+
+    handle.kill();
+    assert.equal(calls.killed, true, 'kill phải tắt tiến trình ffmpeg');
   });
 });

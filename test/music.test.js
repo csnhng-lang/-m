@@ -103,6 +103,7 @@ function makePlayer(overrides = {}) {
     transcodeToOgg: async () => '/tmp/fake.ogg',
     removeQuietly: async () => {},
     openStream: () => ({ fake: 'stream', destroy: () => {} }),
+    openOpusStream: () => ({ stream: { fake: 'opus-stream', destroy: () => {} }, kill: () => {} }),
     ...mediaOverride,
   };
   const player = new MusicPlayer({
@@ -332,6 +333,86 @@ describe('MusicPlayer — không rời/vào kênh thoại liên tục', () => {
 
     assert.equal(stay.calls.length, 1, 'không join thêm khi hết nhạc');
     assert.ok(player.__fake.events.some((event) => event.type === 'queueEnd'));
+  });
+});
+
+describe('MusicPlayer — tốc độ bắt nhạc', () => {
+  it('phát ngay bằng luồng Opus, KHÔNG chờ chuyển mã cả bài', async () => {
+    const calls = { transcode: 0, stream: 0, download: 0 };
+    const player = makePlayer({
+      media: {
+        downloadAudio: async () => (calls.download++, '/tmp/dl.mp4'),
+        transcodeToOgg: async () => (calls.transcode++, '/tmp/dl.ogg'),
+        openOpusStream: () => {
+          calls.stream++;
+          return { stream: { fake: 'opus-stream', destroy: () => {} }, kill: () => {} };
+        },
+      },
+    });
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    assert.equal(calls.download, 1);
+    assert.equal(calls.stream, 1, 'phải mở luồng opus để phát ngay');
+    assert.equal(calls.transcode, 0, 'không được chuyển mã cả bài trước khi phát');
+    const played = player.__fake.voiceLib.played.at(-1);
+    assert.equal(played.stream.fake, 'opus-stream');
+    assert.equal(played.options.inputType, 'ogg/opus');
+  });
+
+  it('bài xong thì tắt luồng ffmpeg (không để tiến trình chạy hoang)', async () => {
+    let killed = 0;
+    const player = makePlayer({
+      media: {
+        openOpusStream: () => ({
+          stream: { fake: 'opus-stream', destroy: () => {} },
+          kill: () => (killed += 1),
+        }),
+      },
+    });
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/2',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.ok(killed >= 1, 'phải kill ffmpeg sau khi phát xong');
+  });
+
+  it('bấm bỏ bài (/nhac bo) thì luồng ffmpeg bị tắt ngay', async () => {
+    let killed = 0;
+    // trình phát "chạy mãi" để còn bấm bỏ bài (trình giả mặc định kết thúc ngay)
+    const voiceLib = fakeVoiceLib();
+    voiceLib.createAudioPlayer = () => ({ on: () => {}, off: () => {}, play: () => {}, stop: () => {} });
+    const player = makePlayer({
+      voiceLib,
+      media: {
+        openOpusStream: () => ({
+          stream: { fake: 'opus-stream', destroy: () => {} },
+          kill: () => (killed += 1),
+        }),
+      },
+    });
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/3',
+    });
+    // chờ vào tới lúc phát rồi mới bỏ bài
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const kBefore = killed;
+    player.skip(GUILD);
+    assert.ok(killed > kBefore, 'bỏ bài phải tắt tiến trình ffmpeg');
   });
 });
 
