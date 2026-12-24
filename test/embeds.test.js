@@ -261,6 +261,7 @@ describe('thẻ nhạc "đang phát"', () => {
     assert.equal(data.title, TRACK.title);
     assert.equal(data.url, TRACK.url);
     assert.match(data.author.name, /ĐANG PHÁT/);
+    assert.match(data.author.name, /^▸/, 'icon đầu thẻ dùng mũi tên mảnh');
     assert.match(data.author.name, /nhac-chill/);
     assert.match(data.description, /omns57/);
     assert.match(data.description, /58:22/);
@@ -319,6 +320,14 @@ describe('nút điều khiển nhạc', () => {
 
     const atEnd = buildMusicButtons({ position: 99, duration: 100 }).components;
     assert.equal(atEnd[2].data.disabled, true, 'gần hết: không tiến được');
+  });
+
+  it('màu nút: xanh lá phát · xám tua · tím bỏ bài · đỏ dừng', () => {
+    const styles = buildMusicButtons({ position: 30, duration: 100 }).components.map(
+      (button) => button.data.style,
+    );
+    // 3 = Success (xanh lá), 2 = Secondary (xám), 1 = Primary (tím), 4 = Danger (đỏ)
+    assert.deepEqual(styles, [3, 2, 2, 1, 4]);
   });
 
   it('đã dừng thì cả hàng nút khoá lại', () => {

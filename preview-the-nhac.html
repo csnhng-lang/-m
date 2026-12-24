@@ -12,7 +12,7 @@
     --text: #dbdee1;
     --muted: #949ba4;
     --blurple: #5865f2;
-    --green: #3ba55d;
+    --green: #248046;
     --red: #da373c;
     --purple: #8b5cf6;
   }
@@ -141,14 +141,14 @@
       <div>
         <div class="who"><b>Cha mày</b><span class="tag">✓ APP</span><span class="time">12:29</span></div>
         <div class="embed">
-          <div class="author" id="hdr1">🎧 ĐANG PHÁT · nhac-chill</div>
+          <div class="author" id="hdr1">▸ ĐANG PHÁT · nhac-chill</div>
           <div class="row">
             <div class="body">
               <div class="title">LIST NHẠC MÙA ĐÔNG - OCEAN MUSIC #nhachaymoingay…</div>
               <div class="bar">▰▰▰▰▰▰▰🔘<span class="rest">▱▱▱▱▱▱▱▱▱▱▱</span></div>
               <div class="clock"><b>21:04</b> ⎯ 58:22</div>
-              <div class="chip">🎤 <b>omns57</b>   ·   📃 <b>0</b> bài chờ</div>
-              <div class="chip">🙋 Yêu cầu bởi <b>nguyenductrung0023</b></div>
+              <div class="chip">👤 <b>omns57</b>   ·   🎵 <b>0</b> bài chờ</div>
+              <div class="chip">✧ Yêu cầu bởi <b>nguyenductrung0023</b></div>
             </div>
             <div class="thumb">🎵</div>
           </div>
@@ -156,10 +156,10 @@
         </div>
 
         <div class="buttons" id="row1">
-          <button class="btn primary" onclick="togglePause(this)"><span class="ico">⏸️</span><span class="txt">Tạm dừng</span></button>
+          <button class="btn success" onclick="togglePause(this)"><span class="ico">⏸️</span><span class="txt">Tạm dừng</span></button>
           <button class="btn secondary" disabled><span class="ico">⏪</span><span class="txt">15 giây</span></button>
           <button class="btn secondary"><span class="ico">⏩</span><span class="txt">15 giây</span></button>
-          <button class="btn secondary"><span class="ico">⏭️</span><span class="txt">Bỏ bài</span></button>
+          <button class="btn primary"><span class="ico">⏭️</span><span class="txt">Bỏ bài</span></button>
           <button class="btn danger"><span class="ico">⏹️</span><span class="txt">Dừng</span></button>
         </div>
         <div class="select"><span>⏩ Tua đến đoạn khác…</span><span style="font-size:11px;opacity:.8">▲</span></div>
@@ -174,17 +174,17 @@
       <div>
         <div class="who"><b>Cha mày</b><span class="tag">✓ APP</span><span class="time">12:41</span></div>
         <div class="embed" style="opacity:.92">
-          <div class="author">⏹️ ĐÃ DỪNG · nhac-chill</div>
+          <div class="author">▸ ĐÃ DỪNG · nhac-chill</div>
           <div class="title" style="color:#8a8f98">LIST NHẠC MÙA ĐÔNG - OCEAN MUSIC #nhachaymoingay…</div>
           <div class="bar" style="color:#4b4d54">▰▰▰▰▰▰▰🔘<span class="rest">▱▱▱▱▱▱▱▱▱▱▱</span></div>
           <div class="clock"><b>21:04</b> ⎯ 58:22</div>
           <div class="footer">Bot nhạc <span class="dot">•</span> hôm nay 12:41</div>
         </div>
         <div class="buttons">
-          <button class="btn primary" disabled><span class="ico">⏸️</span><span class="txt">Tạm dừng</span></button>
+          <button class="btn success" disabled><span class="ico">⏸️</span><span class="txt">Tạm dừng</span></button>
           <button class="btn secondary" disabled><span class="ico">⏪</span><span class="txt">15 giây</span></button>
           <button class="btn secondary" disabled><span class="ico">⏩</span><span class="txt">15 giây</span></button>
-          <button class="btn secondary" disabled><span class="ico">⏭️</span><span class="txt">Bỏ bài</span></button>
+          <button class="btn primary" disabled><span class="ico">⏭️</span><span class="txt">Bỏ bài</span></button>
           <button class="btn danger" disabled><span class="ico">⏹️</span><span class="txt">Dừng</span></button>
         </div>
         <div class="select" style="opacity:.55"><span>⏩ Tua đến đoạn khác…</span></div>
@@ -196,23 +196,24 @@
     <b>Nói thật với sếp:</b> hình dáng nút trong Discord là do <b>Discord vẽ</b> — bot không thêm được
     bóng đổ hay hiệu ứng lún như trong hình mô phỏng này. Nên cảm giác “đầm” em làm bằng thứ bot
     <b>điều khiển được</b>:<br /><br />
-    1. <b>Nhãn có đơn vị + emoji ở mọi nút</b> — trước là <code>15s</code> trơ trọi, giờ là <code>⏪ 15 giây</code><br />
-    2. <b>Màu theo mức nguy hiểm</b>: tím = phát/tạm dừng · xám = tua & bỏ bài · đỏ = dừng (bấm là mất nhạc)<br />
-    3. <b>Nút biết trạng thái</b>: ở đầu bài thì <code>⏪</code> xám đi, gần hết bài thì <code>⏩</code> xám đi<br />
-    4. <b>Bấm là thấy phản hồi ngay</b>: thẻ nhạc cập nhật tức thì, và bỏ bài/dừng thì <b>khoá luôn cả hàng nút</b> (khung ②) để không ai bấm lại thẻ cũ<br />
-    5. Thẻ “đã dừng” đổi đầu thẻ thành <b>⏹️ ĐÃ DỪNG</b> thay vì để “ĐANG PHÁT” gây hiểu lầm
+    1. <b>Icon giữ nguyên</b> như sếp dặn: <code>⏸️ ⏪ ⏩ ⏭️ ⏹️</code><br />
+    2. <b>Màu mới</b>: 🟢 xanh lá = Tạm dừng/Tiếp tục · ⚪ xám = tua 15 giây · 🟣 tím = Bỏ bài · 🔴 đỏ = Dừng<br />
+    3. <b>Icon trên thẻ nhạc đổi sang bộ mảnh</b>: <code>▸ ĐANG PHÁT</code> · <code>👤</code> kênh · <code>🎵</code> hàng đợi · <code>✧</code> người yêu cầu<br />
+    4. <b>Nút biết trạng thái</b>: ở đầu bài thì <code>⏪</code> xám đi, gần hết bài thì <code>⏩</code> xám đi<br />
+    5. <b>Bấm là thấy phản hồi ngay</b>: thẻ nhạc cập nhật tức thì, và bỏ bài/dừng thì <b>khoá luôn cả hàng nút</b> (khung ②) để không ai bấm lại thẻ cũ<br />
+    6. Thẻ “đã dừng” đổi đầu thẻ thành <b>⏹️ ĐÃ DỪNG</b> thay vì để “ĐANG PHÁT” gây hiểu lầm
   </div>
 
 <script>
   function togglePause(btn) {
     const paused = btn.dataset.paused === '1';
     btn.dataset.paused = paused ? '0' : '1';
-    btn.className = 'btn ' + (paused ? 'primary' : 'success');
+    btn.className = 'btn ' + (paused ? 'success' : 'success');
     btn.querySelector('.ico').textContent = paused ? '⏸️' : '▶️';
     btn.querySelector('.txt').textContent = paused ? 'Tạm dừng' : 'Tiếp tục';
     document.getElementById('hdr1').textContent = paused
       ? '🎧 ĐANG PHÁT · nhac-chill'
-      : '⏸️ TẠM DỪNG · nhac-chill';
+      : '▸ TẠM DỪNG · nhac-chill';
     btn.classList.remove('latched');
     void btn.offsetWidth;
     btn.classList.add('latched');

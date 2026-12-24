@@ -408,9 +408,9 @@ export function buildNowPlayingEmbed(
 
   const mode = state ?? (paused ? 'paused' : 'playing');
   const HEADERS = {
-    playing: '🎧 ĐANG PHÁT',
-    paused: '⏸️ TẠM DỪNG',
-    stopped: '⏹️ ĐÃ DỪNG',
+    playing: '▸ ĐANG PHÁT',
+    paused: '▸ TẠM DỪNG',
+    stopped: '▸ ĐÃ DỪNG',
   };
   const header = HEADERS[mode] ?? HEADERS.playing;
   embed.setAuthor({
@@ -428,12 +428,12 @@ export function buildNowPlayingEmbed(
   ];
 
   const chips = [];
-  if (track.uploader) chips.push(`🎤 **${plainText(track.uploader, 100)}**`);
-  chips.push(`📃 **${Math.max(0, Number(queueLength) || 0)}** bài chờ`);
+  if (track.uploader) chips.push(`👤 **${plainText(track.uploader, 100)}**`);
+  chips.push(`🎵 **${Math.max(0, Number(queueLength) || 0)}** bài chờ`);
   lines.push(chips.join('   ·   '));
 
   const requester = track.requesterName ?? track.requesterId ?? null;
-  if (requester) lines.push(`🙋 Yêu cầu bởi **${plainText(requester, 100)}**`);
+  if (requester) lines.push(`✧ Yêu cầu bởi **${plainText(requester, 100)}**`);
 
   embed.setDescription(fitText(lines.join('\n'), DESCRIPTION_LIMIT));
 
@@ -497,12 +497,14 @@ export function buildMusicButtons({ paused = false, position = 0, duration = 0, 
       .setCustomId('music:pause')
       .setLabel(paused ? 'Tiếp tục' : 'Tạm dừng')
       .setEmoji(paused ? '▶️' : '⏸️')
-      .setStyle(paused ? ButtonStyle.Success : ButtonStyle.Primary)
+      // Xanh lá = nút "phát" (giống Spotify): bấm là nhạc chạy tiếp / tạm dừng.
+      .setStyle(ButtonStyle.Success)
       .setDisabled(disabled),
     new ButtonBuilder()
       .setCustomId('music:back15')
       .setLabel('15 giây')
       .setEmoji('⏪')
+      // Tua là thao tác phụ => xám, để nút chính nổi bật hơn.
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(disabled || atStart),
     new ButtonBuilder()
@@ -515,7 +517,8 @@ export function buildMusicButtons({ paused = false, position = 0, duration = 0, 
       .setCustomId('music:skip')
       .setLabel('Bỏ bài')
       .setEmoji('⏭️')
-      .setStyle(ButtonStyle.Secondary)
+      // Tím = đổi bài (hành động chính trong lúc nghe, nhưng không phá như Dừng).
+      .setStyle(ButtonStyle.Primary)
       .setDisabled(disabled),
     new ButtonBuilder()
       .setCustomId('music:stop')
