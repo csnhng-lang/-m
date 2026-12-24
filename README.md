@@ -239,6 +239,9 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
 - Video bị giới hạn **2 giờ** (`MUSIC_MAX_MINUTES=120`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
 - Video dài tải lâu: quá 20 giây bot nhắn thêm *"Vẫn đang tải nhạc"* để sếp biết nó không treo.
+- Bot **không rời/vào kênh liên tục**: lần đầu phát nhạc bot mở tiếng (bỏ tự-tắt-tiếng) đúng **một lần**,
+  các bài sau dùng lại kết nối đó. Hết nhạc bot vẫn ở trong kênh (nếu đang treo 24/7) và **giữ mic mở
+  nhưng im lặng** cho tới khi khởi động lại hoặc dùng lại `/treothoat`.
 
 **Cách hoạt động:** `yt-dlp` tải phần audio → `ffmpeg` chuyển sang Ogg/Opus → `@discordjs/voice` phát vào kênh.
 Lần đầu dùng bot **tự tải `yt-dlp` (~40 MB)** về `data/bin/` — không cần cài gì trên panel.

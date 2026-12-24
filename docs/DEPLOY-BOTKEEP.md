@@ -335,6 +335,8 @@ Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` tr�
 
 | Hiện tượng | Nguyên nhân / cách sửa |
 |---|---|
+| **Bot vào/ra kênh thoại liên tục sau khi `/nhac`** | Đã sửa từ bản `SELF_MOVE_GRACE_MS`: bot bỏ qua sự kiện voice do **chính nó** vừa rời kênh cũ (trước đây bị hiểu là "bị kéo ra" nên vào lại mãi). Nếu vẫn gặp: Redeploy bản mới nhất |
+| **Sau khi phát nhạc, mic bot vẫn mở** | Bình thường: bot giữ kết nối để không nhảy ra vào. Muốn tắt tiếng lại thì `/treothoat tat:true` rồi bật lại |
 | **Video dài tải rất lâu / báo "Vẫn đang tải nhạc"** | Bình thường với video 1–2 giờ: bot tải xong mới phát (không stream trực tiếp), chờ 30–90 giây |
 | **Sync repo xong mà không thấy lệnh `/nhac`** | Bot **chưa khởi động lại** — Sync chỉ kéo code, phải bấm **Redeploy/Restart**. Sau đó xem log dòng `Đã đồng bộ 10 lệnh vào guild …`; nếu ghi `9 lệnh` là bản cũ vẫn đang chạy. Cuối cùng **thoát hẳn app Discord rồi mở lại** (mobile hay cache menu lệnh) |
 | *Lệnh hiện chậm / mất cả tiếng* | Bản cũ chỉ đẩy lệnh toàn cục khi thiếu `GUILD_ID`. **Từ bản `23ce3a2+`**: bot đăng ký lệnh cho **mọi server nó đang ở** ngay khi khởi động → hiện ngay, không cần `GUILD_ID` |

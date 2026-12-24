@@ -19,6 +19,35 @@ function fakeLogger() {
   };
 }
 
+/** VoiceStay giả: theo dõi số lần join (để phát hiện rời/vào liên tục). */
+function fakeStay({ joinedChannelId = '999', muted = true, connection = null } = {}) {
+  const calls = [];
+  const state = { joinedChannelId, muted, connection };
+  return {
+    calls,
+    state,
+    getChannelId: () => '999',
+    get enabled() {
+      return true;
+    },
+    get muted() {
+      return state.muted;
+    },
+    get joinedChannelId() {
+      return state.joinedChannelId;
+    },
+    get connection() {
+      return state.connection;
+    },
+    async join(reason, options = {}) {
+      calls.push({ reason, options });
+      state.muted = options.selfMute ?? true;
+      state.connection = state.connection ?? { state: { status: 'ready' }, subscribe: () => {}, destroy: () => {} };
+      return state.connection;
+    },
+  };
+}
+
 function fakeVoiceLib() {
   const played = [];
   const connection = {
@@ -62,6 +91,7 @@ function makePlayer(overrides = {}) {
     config: configOverride = {},
     voiceLib = fakeVoiceLib(),
     media: mediaOverride = {},
+    voiceStay = null,
     ...rest
   } = overrides;
   const events = [];
@@ -87,6 +117,7 @@ function makePlayer(overrides = {}) {
     },
     notify: (type, payload) => events.push({ type, payload }),
     media,
+    voiceStay,
     ...rest,
   });
   player.__fake = { events, media, voiceLib };
@@ -244,5 +275,62 @@ describe('MusicPlayer', () => {
     assert.equal(player.status(GUILD).current, null);
     assert.equal(player.skip(GUILD), false);
     assert.equal(await player.stop(GUILD), false);
+  });
+});
+
+describe('MusicPlayer — không rời/vào kênh thoại liên tục', () => {
+  it('bot đã ở đúng kênh và đang mở tiếng => dùng lại kết nối, KHÔNG join lại', async () => {
+    const stay = fakeStay({ joinedChannelId: '999', muted: false });
+    stay.state.connection = { state: { status: 'ready' }, subscribe: () => {}, destroy: () => {} };
+    const player = makePlayer({ voiceStay: stay });
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    assert.equal(stay.calls.length, 0, 'không được gọi join() khi đã sẵn sàng');
+    assert.ok(player.__fake.events.some((event) => event.type === 'start'));
+  });
+
+  it('đang tự-tắt-tiếng => chỉ join lại MỘT lần', async () => {
+    const stay = fakeStay({ joinedChannelId: '999', muted: true });
+    const player = makePlayer({ voiceStay: stay });
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url: 'https://tiktok.com/@a/video/2',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 120));
+
+    assert.equal(stay.calls.length, 1, 'hai bài cũng chỉ vào lại một lần');
+    assert.equal(stay.calls[0].options.selfMute, false);
+  });
+
+  it('hết nhạc vẫn KHÔNG rời kênh (giữ nguyên kết nối treo 24/7)', async () => {
+    const stay = fakeStay({ joinedChannelId: '999', muted: true });
+    const player = makePlayer({ voiceStay: stay });
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    assert.equal(stay.calls.length, 1, 'không join thêm khi hết nhạc');
+    assert.ok(player.__fake.events.some((event) => event.type === 'queueEnd'));
   });
 });

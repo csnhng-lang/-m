@@ -70,6 +70,17 @@ function fakeVoiceLib() {
   };
 }
 
+/** Đồng hồ giả để test khoảng "grace" sau khi bot tự vào kênh. */
+function fakeClock(start = 1000000) {
+  let current = start;
+  return {
+    now: () => current,
+    advance(ms) {
+      current += ms;
+    },
+  };
+}
+
 function fakeClient({ channelType = 2 } = {}) {
   return {
     channels: {
@@ -133,14 +144,17 @@ describe('VoiceStay', () => {
     const logger = fakeLogger();
     const timers = fakeTimers();
     const lib = fakeVoiceLib();
+    const clock = fakeClock();
     const stay = new VoiceStay({
       client: fakeClient(),
       logger,
       getChannelId: () => 'C1',
       voiceLib: lib,
       timers,
+      now: clock.now,
     });
     await stay.join();
+    clock.advance(6000); // qua khoảng grace
     lib.connection.emit('stateChange', { status: 'connecting' }, { status: 'ready' });
     lib.connection.emit('stateChange', { status: 'ready' }, { status: 'disconnected' });
     assert.equal(stay.reconnecting, true);
@@ -149,6 +163,7 @@ describe('VoiceStay', () => {
 
     timers.runAll();
     await new Promise((resolve) => setImmediate(resolve));
+    clock.advance(6000); // qua grace của lần vào lại
     // Lần vào lại thất bại/mất kết nối tiếp => chờ lâu hơn
     lib.connection.emit('stateChange', { status: 'ready' }, { status: 'disconnected' });
     assert.equal(timers.pending.at(-1).delay, RETRY_DELAYS_MS[1]);
@@ -157,14 +172,17 @@ describe('VoiceStay', () => {
   it('không hẹn giờ trùng lặp khi mất kết nối nhiều lần', async () => {
     const timers = fakeTimers();
     const lib = fakeVoiceLib();
+    const clock = fakeClock();
     const stay = new VoiceStay({
       client: fakeClient(),
       logger: fakeLogger(),
       getChannelId: () => 'C1',
       voiceLib: lib,
       timers,
+      now: clock.now,
     });
     await stay.join();
+    clock.advance(6000);
     lib.connection.emit('stateChange', {}, { status: 'disconnected' });
     lib.connection.emit('stateChange', {}, { status: 'disconnected' });
     assert.equal(timers.pending.length, 1);
@@ -184,13 +202,16 @@ describe('VoiceStay', () => {
 
   it('bị kéo ra khỏi kênh => vào lại; vẫn ở đúng kênh thì bỏ qua', async () => {
     const lib = fakeVoiceLib();
+    const clock = fakeClock();
     const stay = new VoiceStay({
       client: fakeClient(),
       logger: fakeLogger(),
       getChannelId: () => 'C1',
       voiceLib: lib,
+      now: clock.now,
     });
     await stay.join();
+    clock.advance(6000);
 
     assert.equal(await stay.handleSelfMove({ channelId: 'C1', guildId: 'G1' }), false);
     assert.equal(lib.calls.length, 1, 'không vào lại khi vẫn ở đúng kênh');
@@ -202,18 +223,43 @@ describe('VoiceStay', () => {
 
   it('bị chuyển sang kênh khác => vào lại kênh đã cấu hình', async () => {
     const lib = fakeVoiceLib();
+    const clock = fakeClock();
     const stay = new VoiceStay({
       client: fakeClient(),
       logger: fakeLogger(),
       getChannelId: () => 'C1',
       voiceLib: lib,
+      now: clock.now,
     });
     await stay.join();
+    clock.advance(6000);
     assert.equal(await stay.handleSelfMove({ channelId: 'C9', guildId: 'G1' }), true);
     assert.equal(lib.calls.at(-1).channelId, 'C1');
   });
 
   it('stop(): huỷ hẹn giờ và ngắt kết nối, không vào lại nữa', async () => {
+    const timers = fakeTimers();
+    const lib = fakeVoiceLib();
+    const clock = fakeClock();
+    const stay = new VoiceStay({
+      client: fakeClient(),
+      logger: fakeLogger(),
+      getChannelId: () => 'C1',
+      voiceLib: lib,
+      timers,
+      now: clock.now,
+    });
+    await stay.join();
+    stay.stop();
+    assert.equal(stay.reconnecting, false);
+    assert.equal(lib.connection.destroyed, true);
+    assert.equal(stay.joinedChannelId, null);
+  });
+});
+
+describe('VoiceStay — chống rời/vào liên tục', () => {
+  it('voiceStateUpdate ngay sau khi bot tự vào kênh KHÔNG làm bot vào lại', async () => {
+    const clock = fakeClock();
     const timers = fakeTimers();
     const lib = fakeVoiceLib();
     const stay = new VoiceStay({
@@ -222,11 +268,59 @@ describe('VoiceStay', () => {
       getChannelId: () => 'C1',
       voiceLib: lib,
       timers,
+      now: clock.now,
     });
-    await stay.join();
-    stay.stop();
+
+    await stay.join('phát nhạc');
+    assert.equal(lib.calls.length, 1);
+
+    // Discord bắn sự kiện "rời kênh cũ" ngay sau đó (channelId = null)
+    assert.equal(await stay.handleSelfMove({ channelId: null, guildId: 'G1' }), false);
+    assert.equal(lib.calls.length, 1, 'không được tạo kết nối thứ 2');
+
+    // mất kết nối trong grace cũng không vào lại ngay
+    lib.connection.emit('stateChange', {}, { status: 'disconnected' });
     assert.equal(stay.reconnecting, false);
-    assert.equal(lib.connection.destroyed, true);
-    assert.equal(stay.joinedChannelId, null);
+
+    // hết grace: có hẹn kiểm tra lại (tự chữa lành) nhưng chỉ 1 lần
+    assert.equal(timers.pending.length, 1);
+  });
+
+  it('sau grace, nếu vẫn chưa ở đúng kênh thì vào lại', async () => {
+    const clock = fakeClock();
+    const timers = fakeTimers();
+    const lib = fakeVoiceLib();
+    const stay = new VoiceStay({
+      client: fakeClient(),
+      logger: fakeLogger(),
+      getChannelId: () => 'C1',
+      voiceLib: lib,
+      timers,
+      now: clock.now,
+    });
+
+    await stay.join();
+    await stay.handleSelfMove({ channelId: null, guildId: 'G1' }); // trong grace
+    assert.equal(timers.pending.length, 1);
+
+    stay.joinedChannelId = null; // giả lập đã bị văng thật
+    clock.advance(6000);
+    timers.runAll();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(lib.calls.length, 2, 'hết grace mà vẫn lang thang thì vào lại');
+  });
+
+  it('gọi join nhiều lần cùng lúc chỉ tạo MỘT kết nối', async () => {
+    const lib = fakeVoiceLib();
+    const stay = new VoiceStay({
+      client: fakeClient(),
+      logger: fakeLogger(),
+      getChannelId: () => 'C1',
+      voiceLib: lib,
+      now: () => 1,
+    });
+
+    await Promise.all([stay.join('a'), stay.join('b'), stay.join('c')]);
+    assert.equal(lib.calls.length, 1);
   });
 });

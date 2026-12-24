@@ -7,7 +7,14 @@
  * - `selfDeaf`, `selfMute`: bot không nghe/nói, chỉ chiếm chỗ — không cần quyền nói, không cần thư viện mã hoá.
  */
 
-export const VOICE_STAY_VERSION = 1;
+export const VOICE_STAY_VERSION = 2;
+
+/**
+ * Sau khi bot TỰ vào kênh, Discord còn bắn voiceStateUpdate (rời kênh cũ / vào kênh mới).
+ * Nếu xử lý những sự kiện đó như "bị kéo ra" thì bot sẽ vào lại liên tục (vòng lặp).
+ * Trong khoảng này, sự kiện của chính bot bị bỏ qua; hết hạn thì kiểm tra lại một lần.
+ */
+export const SELF_MOVE_GRACE_MS = 5000;
 
 /** Thời gian chờ trước khi thử vào lại (ms), lần cuối lặp lại. */
 export const RETRY_DELAYS_MS = [5000, 10000, 20000, 40000, 60000, 120000];
@@ -28,6 +35,9 @@ export class VoiceStay {
   #attempt = 0;
   #stopping = false;
   #connection = null;
+  #joining = null;
+  #lastJoinAt = 0;
+  #verifyTimer = null;
 
   constructor({
     client,
@@ -35,11 +45,13 @@ export class VoiceStay {
     getChannelId,
     voiceLib = null,
     timers = { setTimeout, clearTimeout },
+    now = () => Date.now(),
   } = {}) {
     this.client = client;
     this.logger = logger;
     this.getChannelId = getChannelId ?? (() => null);
     this.timers = timers;
+    this.now = now;
     this.voiceLib = voiceLib;
     this.joinedChannelId = null;
     this.selfDeaf = true;
@@ -71,7 +83,27 @@ export class VoiceStay {
     return this.selfMute;
   }
 
-  async join(reasonLabel = 'khởi động', { selfDeaf = true, selfMute = true } = {}) {
+  /** Trạng thái kết nối hiện tại ('ready', 'disconnected', …). */
+  get status() {
+    return this.#connection?.state?.status ?? this.#connection?.status ?? null;
+  }
+
+  /**
+   * Vào kênh (hoặc vào lại). Nhiều lệnh gọi cùng lúc chỉ tạo MỘT kết nối
+   * (tránh rời/vào liên tục khi vừa phát nhạc vừa có sự kiện voiceStateUpdate).
+   */
+  async join(reasonLabel = 'khởi động', options = {}) {
+    if (this.#joining) return this.#joining;
+    this.#joining = this.#doJoin(reasonLabel, options);
+    try {
+      return await this.#joining;
+    } finally {
+      this.#joining = null;
+    }
+  }
+
+  async #doJoin(reasonLabel = 'khởi động', { selfDeaf = true, selfMute = true } = {}) {
+    this.#lastJoinAt = this.now();
     const channelId = this.getChannelId?.();
     if (!channelId) {
       this.logger?.info?.('Treo 24/7: chưa cấu hình kênh thoại — bỏ qua.');
@@ -127,6 +159,11 @@ export class VoiceStay {
           return;
         }
         if (needsRejoin(newState?.status)) {
+          if (this.#withinGrace()) {
+            // Có thể chỉ là kết nối cũ bị thay khi bot tự vào lại — kiểm tra sau, không vào lại ngay.
+            this.#scheduleVerify();
+            return;
+          }
           this.logger?.warning?.(
             `Treo 24/7: mất kết nối kênh thoại (${newState?.status}) — sẽ vào lại.`,
           );
@@ -158,6 +195,24 @@ export class VoiceStay {
     this.#timer?.unref?.();
   }
 
+  #withinGrace() {
+    return this.now() - this.#lastJoinAt < SELF_MOVE_GRACE_MS;
+  }
+
+  /** Sau khi hết grace: nếu kết nối không ở kênh mong muốn thì vào lại (tự chữa lành). */
+  #scheduleVerify() {
+    if (this.#stopping || this.#verifyTimer) return;
+    this.#verifyTimer = this.timers.setTimeout(() => {
+      this.#verifyTimer = null;
+      const wanted = this.getChannelId?.();
+      if (this.#stopping || !wanted) return;
+      if (String(this.joinedChannelId ?? '') === String(wanted) && this.status === 'ready') return;
+      this.logger?.info?.('Treo 24/7: kiểm tra lại — chưa ở đúng kênh, vào lại.');
+      void this.join('kiểm tra lại');
+    }, SELF_MOVE_GRACE_MS + 500);
+    this.#verifyTimer?.unref?.();
+  }
+
   /**
    * Gọi khi bot bị kéo ra khỏi kênh hoặc bị chuyển sang kênh khác.
    * @returns {Promise<boolean>} đã xử lý hay chưa
@@ -166,6 +221,12 @@ export class VoiceStay {
     const wanted = this.getChannelId?.();
     if (!wanted) return false;
     if (String(channelId ?? '') === String(wanted)) return false; // vẫn ở đúng kênh
+    if (this.#stopping || this.#joining) return false; // đang tự vào lại — bỏ qua
+    if (this.#withinGrace()) {
+      // Sự kiện do chính bot vừa rời kênh cũ khi vào lại => không vào lại lần nữa.
+      this.#scheduleVerify();
+      return false;
+    }
     if (guildId && this.#connection?.joinConfig?.guildId && String(guildId) !== String(this.#connection.joinConfig.guildId)) {
       return false;
     }
@@ -181,6 +242,10 @@ export class VoiceStay {
     if (this.#timer) {
       this.timers.clearTimeout(this.#timer);
       this.#timer = null;
+    }
+    if (this.#verifyTimer) {
+      this.timers.clearTimeout(this.#verifyTimer);
+      this.#verifyTimer = null;
     }
     this.#connection?.removeAllListeners?.();
     this.#connection?.destroy?.();

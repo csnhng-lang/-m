@@ -271,8 +271,24 @@ export class MusicPlayer {
     const stayChannel = this.voiceStay?.getChannelId?.() ?? null;
 
     if (stayChannel && this.voiceStay?.enabled) {
-      // Đang treo 24/7: phát luôn trong kênh treo, tạm bỏ tự-tắt-tiếng để nghe được.
-      const connection = await this.voiceStay.join('phát nhạc', { selfDeaf: true, selfMute: false });
+      // Đang treo 24/7: phát luôn trong kênh treo. QUAN TRỌNG: nếu bot đã ở đúng kênh và
+      // đang không tự-tắt-tiếng thì dùng lại kết nối cũ — rời/vào lại mỗi bài sẽ khiến bot
+      // nhảy ra vào liên tục.
+      const existing = this.voiceStay.connection;
+      const sameChannel = existing && String(this.voiceStay.joinedChannelId ?? '') === String(stayChannel);
+      const ready = existing && (existing.state?.status ?? existing.status ?? 'ready') === 'ready';
+      if (sameChannel && ready && this.voiceStay.muted === false) {
+        session.usingStay = true;
+        return existing;
+      }
+
+      // Cần bỏ tự-tắt-tiếng (hoặc chưa ở trong kênh) => vào lại đúng MỘT lần.
+      let connection = await this.voiceStay.join('phát nhạc', { selfDeaf: true, selfMute: false });
+      if (connection && this.voiceStay.muted !== false) {
+        // Có một lần vào kênh khác đang chạy song song (vd. bot vừa vào kênh treo) —
+        // thử lại một lần để chắc chắn mic đã mở, nếu không nhạc sẽ không phát ra.
+        connection = await this.voiceStay.join('phát nhạc (mở tiếng)', { selfDeaf: true, selfMute: false });
+      }
       if (!connection) throw new Error('Bot chưa vào được kênh thoại để phát nhạc.');
       session.usingStay = true;
       return connection;
@@ -300,8 +316,9 @@ export class MusicPlayer {
 
   async #releaseVoice(session) {
     if (session.usingStay) {
-      // Treo lại như cũ: tự tắt tiếng, vẫn ở trong kênh.
-      await this.voiceStay?.join?.('hết nhạc, treo lại', { selfDeaf: true, selfMute: true });
+      // KHÔNG rời/vào lại: giữ nguyên kết nối (mic vẫn mở nhưng im lặng) để bot không
+      // nhảy ra vào liên tục. Muốn tắt tiếng lại thì dùng `/treothoat` hoặc khởi động lại bot.
+      this.logger?.info?.('Nhạc: hết hàng đợi — giữ nguyên kết nối treo 24/7.');
       return;
     }
     const voice = await this.#lib().catch(() => null);
