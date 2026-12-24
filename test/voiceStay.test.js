@@ -121,6 +121,34 @@ describe('VoiceStay', () => {
     assert.match(logger.lines.join('\n'), /chưa cấu hình kênh thoại/);
   });
 
+  it('mặc định: điếc nhưng KHÔNG tự tắt tiếng (để phát nhạc được)', async () => {
+    const lib = fakeVoiceLib();
+    const stay = new VoiceStay({
+      client: fakeClient(),
+      logger: fakeLogger(),
+      getChannelId: () => 'C1',
+      voiceLib: lib,
+    });
+    await stay.join('test');
+    assert.equal(lib.calls[0].selfDeaf, true, 'vẫn điếc — không cần nghe');
+    assert.equal(lib.calls[0].selfMute, false, 'không được tắt tiếng');
+    assert.equal(stay.muted, false);
+  });
+
+  it('đặt VOICE_STAY_SELF_MUTE=true thì bot tự tắt tiếng khi treo', async () => {
+    const lib = fakeVoiceLib();
+    const stay = new VoiceStay({
+      client: fakeClient(),
+      logger: fakeLogger(),
+      getChannelId: () => 'C1',
+      voiceLib: lib,
+      selfMute: true,
+    });
+    await stay.join('test');
+    assert.equal(lib.calls[0].selfMute, true);
+    assert.equal(stay.muted, true);
+  });
+
   it('vào kênh với selfDeaf + selfMute', async () => {
     const logger = fakeLogger();
     const lib = fakeVoiceLib();
@@ -135,7 +163,7 @@ describe('VoiceStay', () => {
     assert.equal(lib.calls.length, 1);
     assert.equal(lib.calls[0].channelId, 'C1');
     assert.equal(lib.calls[0].selfDeaf, true);
-    assert.equal(lib.calls[0].selfMute, true);
+    assert.equal(lib.calls[0].selfMute, false);
     assert.equal(stay.joinedChannelId, 'C1');
     assert.match(logger.lines.join('\n'), /đã vào kênh #hi/);
   });

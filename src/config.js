@@ -212,6 +212,9 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     // Treo 24/7 trong kênh thoại
     voiceStayEnabled: getBool(env, 'VOICE_STAY_247', true),
     voiceStayChannelId: getSnowflake(env, 'VOICE_STAY_CHANNEL_ID'),
+    // Bot có tự tắt tiếng / tự điếc khi treo 24/7 không (mặc định: KHÔNG tắt tiếng để phát nhạc được)
+    voiceStaySelfMute: getBool(env, 'VOICE_STAY_SELF_MUTE', false),
+    voiceStaySelfDeaf: getBool(env, 'VOICE_STAY_SELF_DEAF', true),
     // Phát nhạc trong kênh thoại (link TikTok)
     musicEnabled: getBool(env, 'MUSIC_ENABLED', true),
     musicMaxMinutes: getInt(env, 'MUSIC_MAX_MINUTES', 120),
@@ -254,6 +257,8 @@ export function redactConfig(config) {
     musicLibraryDir: config.musicLibraryDir,
     musicLibraryMax: config.musicLibraryMax,
     voiceStayChannelId: config.voiceStayChannelId,
+    voiceStaySelfMute: config.voiceStaySelfMute,
+    voiceStaySelfDeaf: config.voiceStaySelfDeaf,
     voiceLogChannelId: config.voiceLogChannelId,
     voiceLogPath: config.voiceLogPath,
     settingsPath: config.settingsPath,

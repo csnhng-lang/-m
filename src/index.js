@@ -170,6 +170,8 @@ export class AccountBot {
     this.voiceStay = new VoiceStay({
       client: this.client,
       logger: this.logger,
+      selfDeaf: config.voiceStaySelfDeaf,
+      selfMute: config.voiceStaySelfMute,
       getChannelId: () => {
         if (!config.voiceStayEnabled) return null;
         return this.settings?.get('stayChannelId') ?? config.voiceStayChannelId ?? null;

@@ -206,6 +206,8 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `SETTINGS_PATH` | `data/settings.json` | Nơi lưu cấu hình đặt từ Discord (`/kenhlog`, `/treothoat`) |
 | `VOICE_STAY_247` | `true` | Cho phép treo 24/7 trong kênh thoại. `false` = tắt hẳn tính năng |
 | `VOICE_STAY_CHANNEL_ID` | *(trống)* | ID kênh thoại để treo sẵn từ Environment. Đặt bằng `/treothoat` trong Discord thì không cần biến này |
+| `VOICE_STAY_SELF_MUTE` | `false` | Bot có **tự tắt tiếng** khi treo không. `false` (mặc định) = không tắt tiếng, phát nhạc được ngay |
+| `VOICE_STAY_SELF_DEAF` | `true` | Bot có **tự điếc** (không nghe) khi treo không. Không ảnh hưởng phát nhạc |
 | `MUSIC_ENABLED` | `true` | Bật tính năng phát nhạc TikTok (`/nhac`) |
 | `MUSIC_MAX_MINUTES` | `120` | Video dài hơn mức này sẽ bị bỏ qua (mặc định **2 giờ**) |
 | `MUSIC_MAX_QUEUE` | `20` | Số bài tối đa trong hàng đợi |
@@ -248,7 +250,8 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
 - Video bị giới hạn **2 giờ** (`MUSIC_MAX_MINUTES=120`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
 - Video dài tải lâu: quá 20 giây bot nhắn thêm *"Vẫn đang tải nhạc"* để sếp biết nó không treo.
-- Bot **không rời/vào kênh liên tục**: lần đầu phát nhạc bot mở tiếng (bỏ tự-tắt-tiếng) đúng **một lần**,
+- Bot **không bị tắt tiếng** khi treo 24/7 (mặc định `VOICE_STAY_SELF_MUTE=false`) nên phát nhạc được ngay.
+- Bot **không rời/vào kênh liên tục**: nếu đang bật tự-tắt-tiếng, lần đầu phát nhạc bot mở tiếng đúng **một lần**,
   các bài sau dùng lại kết nối đó. Hết nhạc bot vẫn ở trong kênh (nếu đang treo 24/7) và **giữ mic mở
   nhưng im lặng** cho tới khi khởi động lại hoặc dùng lại `/treothoat`.
 

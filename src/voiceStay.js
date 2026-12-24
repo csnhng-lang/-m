@@ -4,7 +4,9 @@
  * - Vào kênh khi bot khởi động (nếu đã cấu hình kênh).
  * - Nghe trạng thái kết nối: `disconnected`/`destroyed` => hẹn giờ vào lại (backoff).
  * - Nghe voiceStateUpdate: nếu bot bị kéo ra khỏi kênh hoặc bị chuyển đi => vào lại kênh đã cấu hình.
- * - `selfDeaf`, `selfMute`: bot không nghe/nói, chỉ chiếm chỗ — không cần quyền nói, không cần thư viện mã hoá.
+ * - `selfDeaf`: bot không nghe (mặc định bật) — không ảnh hưởng việc phát nhạc.
+ * - `selfMute`: mặc định TẮT (bot không tự tắt tiếng) để phát nhạc được ngay;
+ *   đặt `VOICE_STAY_SELF_MUTE=true` nếu chỉ muốn treo im lặng.
  */
 
 export const VOICE_STAY_VERSION = 2;
@@ -46,6 +48,8 @@ export class VoiceStay {
     voiceLib = null,
     timers = { setTimeout, clearTimeout },
     now = () => Date.now(),
+    selfDeaf = true,
+    selfMute = false,
   } = {}) {
     this.client = client;
     this.logger = logger;
@@ -54,8 +58,12 @@ export class VoiceStay {
     this.now = now;
     this.voiceLib = voiceLib;
     this.joinedChannelId = null;
-    this.selfDeaf = true;
-    this.selfMute = true;
+    // Mặc định: bot ĐIẾC (không cần nghe) nhưng KHÔNG tự tắt tiếng — nhờ vậy phát nhạc được
+    // mà không phải rời/vào kênh lại. Đổi bằng VOICE_STAY_SELF_MUTE / VOICE_STAY_SELF_DEAF.
+    this.selfDeaf = Boolean(selfDeaf);
+    this.selfMute = Boolean(selfMute);
+    this.defaultSelfDeaf = this.selfDeaf;
+    this.defaultSelfMute = this.selfMute;
   }
 
   async #lib() {
@@ -102,7 +110,10 @@ export class VoiceStay {
     }
   }
 
-  async #doJoin(reasonLabel = 'khởi động', { selfDeaf = true, selfMute = true } = {}) {
+  async #doJoin(
+    reasonLabel = 'khởi động',
+    { selfDeaf = this.defaultSelfDeaf ?? true, selfMute = this.defaultSelfMute ?? false } = {},
+  ) {
     this.#lastJoinAt = this.now();
     const channelId = this.getChannelId?.();
     if (!channelId) {

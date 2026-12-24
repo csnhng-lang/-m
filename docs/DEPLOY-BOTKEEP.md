@@ -212,6 +212,9 @@ VOICE_NOTIFY_LEAVE=true
 # Treo 24/7 trong kênh thoại (không bắt buộc — đặt bằng /treothoat trong Discord cũng được)
 VOICE_STAY_247=true
 VOICE_STAY_CHANNEL_ID=
+# false = bot không tự tắt tiếng khi treo (cần cho phát nhạc)
+VOICE_STAY_SELF_MUTE=false
+VOICE_STAY_SELF_DEAF=true
 # Phát nhạc TikTok trong kênh thoại
 MUSIC_ENABLED=true
 MUSIC_MAX_MINUTES=120
@@ -288,8 +291,10 @@ Sếp **không cần sửa Environment trên panel** — đặt ngay trong Disco
 | Xem đang treo ở đâu | `/treothoat` |
 | Tắt và cho bot rời kênh | `/treothoat tat:true` |
 
-Bot vào kênh ở chế độ **tự tắt tiếng + tự điếc** (không nghe, không nói — không cần quyền nói,
-không cần thư viện mã hoá âm thanh), chỉ đứng giữ chỗ 24/7.
+Bot vào kênh ở chế độ **điếc nhưng KHÔNG tắt tiếng** (mặc định) để phát nhạc được ngay mà không phải
+rời/vào kênh lại. Muốn bot treo im lặng hoàn toàn thì đặt `VOICE_STAY_SELF_MUTE=true`
+(khi đó lần đầu phát nhạc bot sẽ vào lại kênh một lần để mở tiếng); `VOICE_STAY_SELF_DEAF=false`
+nếu muốn bot nghe được mọi người (không cần cho phát nhạc).
 
 Tự vào lại khi:
 
@@ -342,7 +347,8 @@ Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` tr�
 | Hiện tượng | Nguyên nhân / cách sửa |
 |---|---|
 | **Bot vào/ra kênh thoại liên tục sau khi `/nhac`** | Đã sửa từ bản `SELF_MOVE_GRACE_MS`: bot bỏ qua sự kiện voice do **chính nó** vừa rời kênh cũ (trước đây bị hiểu là "bị kéo ra" nên vào lại mãi). Nếu vẫn gặp: Redeploy bản mới nhất |
-| **Sau khi phát nhạc, mic bot vẫn mở** | Bình thường: bot giữ kết nối để không nhảy ra vào. Muốn tắt tiếng lại thì `/treothoat tat:true` rồi bật lại |
+| **Bot bị tắt tiếng (icon mic gạch) dù không ai bấm** | Trước bản này bot tự tắt tiếng khi treo 24/7. Từ bản mới mặc định **không** tắt tiếng: `VOICE_STAY_SELF_MUTE=false`. Sếp nào thích treo im lặng thì đặt `true` |
+| **Sau khi phát nhạc, mic bot vẫn mở** | Bình thường: bot giữ kết nối để không nhảy ra vào |
 | **Video dài tải rất lâu / báo "Vẫn đang tải nhạc"** | Bình thường với video 1–2 giờ: bot tải xong mới phát (không stream trực tiếp), chờ 30–90 giây |
 | **Sync repo xong mà không thấy lệnh `/nhac`** | Bot **chưa khởi động lại** — Sync chỉ kéo code, phải bấm **Redeploy/Restart**. Sau đó xem log dòng `Đã đồng bộ 10 lệnh vào guild …`; nếu ghi `9 lệnh` là bản cũ vẫn đang chạy. Cuối cùng **thoát hẳn app Discord rồi mở lại** (mobile hay cache menu lệnh) |
 | *Lệnh hiện chậm / mất cả tiếng* | Bản cũ chỉ đẩy lệnh toàn cục khi thiếu `GUILD_ID`. **Từ bản `23ce3a2+`**: bot đăng ký lệnh cho **mọi server nó đang ở** ngay khi khởi động → hiện ngay, không cần `GUILD_ID` |
