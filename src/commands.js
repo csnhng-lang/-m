@@ -16,7 +16,11 @@ import { createAccount, visibleAccounts } from './accounts.js';
 import {
   DEFAULT_COLOR,
   buildErrorEmbed,
+  formatClock,
   buildHelpEmbed,
+  buildMusicButtons,
+  buildMusicSeekMenu,
+  buildNowPlayingEmbed,
   buildSuccessEmbed,
   buildVoiceStatsEmbed,
 } from './embeds.js';
@@ -949,6 +953,82 @@ export async function handleMusicButton(interaction, ctx) {
     return;
   }
 
+  // Menu "Tua đến…" (dùng thay thanh kéo) — và 2 nút tua nhanh 15 giây.
+  if (action === 'seek' || action === 'back15' || action === 'fwd15') {
+    const current = Number(music.position?.(interaction.guildId) ?? 0);
+    const picked =
+      action === 'seek'
+        ? Number(interaction.values?.[0] ?? 0)
+        : action === 'back15'
+          ? current - 15
+          : current + 15;
+
+    const moved = await music.seek(interaction.guildId, picked);
+    if (moved === null) {
+      await interaction.reply({
+        embeds: [buildErrorEmbed('Không có bài nào đang phát để tua.')],
+        ephemeral: true,
+      });
+      return;
+    }
+
+    const fresh = music.status(interaction.guildId);
+    await interaction.message
+      ?.edit?.({
+        embeds: [
+          buildNowPlayingEmbed(fresh.current, {
+            queueLength: fresh.tracks.length,
+            position: moved,
+            paused: music.isPaused?.(interaction.guildId) ?? false,
+          }),
+        ],
+        components: [
+          buildMusicButtons({ paused: music.isPaused?.(interaction.guildId) ?? false }),
+          buildMusicSeekMenu({ duration: fresh.current?.duration ?? 0, position: moved }),
+        ],
+      })
+      .catch(() => {});
+    await interaction.reply({
+      embeds: [buildSuccessEmbed(`Đã tua tới **${formatClock(moved)}**.`)],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (action === 'pause') {
+    const result = music.togglePause(interaction.guildId);
+    if (!result) {
+      await interaction.reply({
+        embeds: [buildSuccessEmbed('Không có bài nào đang phát để tạm dừng.')],
+        ephemeral: true,
+      });
+      return;
+    }
+    const paused = result === 'paused';
+    const updatedPosition = Number(music.position?.(interaction.guildId) ?? 0);
+    // Cập nhật luôn thẻ nhạc + đổi nút thành ▶️ Tiếp tục / ⏸️ Tạm dừng
+    await interaction.message
+      ?.edit?.({
+        embeds: [
+          buildNowPlayingEmbed(status.current, {
+            queueLength: status.tracks.length,
+            paused,
+            position: updatedPosition,
+          }),
+        ],
+        components: [
+          buildMusicButtons({ paused }),
+          buildMusicSeekMenu({ duration: status.current?.duration ?? 0, position: updatedPosition }),
+        ],
+      })
+      .catch(() => {});
+    await interaction.reply({
+      embeds: [buildSuccessEmbed(paused ? 'Đã tạm dừng nhạc.' : 'Đã tiếp tục phát.')],
+      ephemeral: true,
+    });
+    return;
+  }
+
   if (action === 'skip') {
     music.skip(interaction.guildId);
     await interaction.reply({
@@ -1101,7 +1181,10 @@ export async function handleInteraction(interaction, ctx) {
       await handleContextMenu(interaction, ctx);
       return;
     }
-    if (interaction.isButton?.() && String(interaction.customId ?? '').startsWith('music:')) {
+    const isMusicControl =
+      (interaction.isButton?.() || interaction.isStringSelectMenu?.()) &&
+      String(interaction.customId ?? '').startsWith('music:');
+    if (isMusicControl) {
       await handleMusicButton(interaction, ctx);
       return;
     }

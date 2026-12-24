@@ -187,6 +187,11 @@ export class MusicPlayer {
         usingStay: false,
         stopped: false,
         playing: false,
+        paused: false,
+        offsetSeconds: 0,   // đã phát được bao nhiêu giây (mốc của lần play gần nhất)
+        startedAt: null,    // lúc bắt đầu play (null khi tạm dừng)
+        sourceFile: null,   // file gốc để tua
+        playSeq: 0,         // tăng mỗi lần play lại => bỏ qua sự kiện 'idle' của bài cũ
       };
       this.#sessions.set(key, session);
     }
@@ -279,6 +284,62 @@ export class MusicPlayer {
     } finally {
       await this.media.removeQuietly?.(downloaded, oggPath);
     }
+  }
+
+  /** Vị trí đang phát (giây) của bài hiện tại. */
+  position(guildId) {
+    const session = this.#sessions.get(String(guildId));
+    if (!session?.current) return 0;
+    return this.#positionOf(session);
+  }
+
+  #positionOf(session) {
+    const base = Number(session.offsetSeconds) || 0;
+    if (!session.startedAt || session.paused) return base;
+    return base + (Date.now() - session.startedAt) / 1000;
+  }
+
+  /**
+   * Tua tới một vị trí trong bài đang phát (thay cho thanh kéo của trình phát thật).
+   * @returns {Promise<number|null>} vị trí mới (giây), hoặc null nếu không có bài nào.
+   */
+  async seek(guildId, seconds) {
+    const session = this.#sessions.get(String(guildId));
+    const track = session?.current;
+    if (!track || !session.player || !session.sourceFile) return null;
+
+    const duration = Math.max(0, Number(track.duration) || 0);
+    const wanted = Math.max(0, Math.round(Number(seconds) || 0));
+    const target = duration ? Math.min(wanted, Math.max(0, duration - 2)) : wanted;
+
+    await this.#startPlayback(session, track, target);
+    this.logger?.info?.(`Nhạc: tua tới ${target}s bài "${track.title}" (${session.guildId}).`);
+    return target;
+  }
+
+  /** Bài đang phát có đang tạm dừng không. */
+  isPaused(guildId) {
+    return Boolean(this.#sessions.get(String(guildId))?.paused);
+  }
+
+  /**
+   * Tạm dừng / tiếp tục bài đang phát.
+   * @returns {'paused'|'resumed'|null} `null` nếu không có bài nào đang phát.
+   */
+  togglePause(guildId) {
+    const session = this.#sessions.get(String(guildId));
+    if (!session?.current || !session.player) return null;
+    if (session.paused) {
+      session.player.unpause();
+      session.paused = false;
+      session.startedAt = Date.now();
+      return 'resumed';
+    }
+    session.offsetSeconds = this.#positionOf(session);
+    session.startedAt = null;
+    session.player.pause();
+    session.paused = true;
+    return 'paused';
   }
 
   /** Bỏ bài đang phát. */
@@ -470,6 +531,7 @@ export class MusicPlayer {
         textChannelId: track.textChannelId,
         track,
         queueLength: session.tracks.length,
+        voiceChannelId: session.channelId,
       });
       return;
     }
@@ -481,6 +543,7 @@ export class MusicPlayer {
     track.title = info.title;
     track.duration = info.duration;
     track.uploader = info.uploader;
+    track.thumbnail = info.thumbnail ?? null;
 
     if (this.maxSeconds > 0 && track.duration > this.maxSeconds) {
       throw new Error(
@@ -516,32 +579,11 @@ export class MusicPlayer {
     track.files.push(downloaded);
     const downloadedMs = Date.now() - startedAt;
 
-    const connection = await connectionPromise;
+    await connectionPromise;
 
-    // Mở luồng Opus và phát luôn: KHÔNG chờ chuyển mã hết bài như trước.
-    const live = this.media.openOpusStream
-      ? this.media.openOpusStream(this.#ffmpeg, downloaded)
-      : null;
-
-    let resourceStream = live?.stream ?? null;
-    if (!resourceStream) {
-      // Máy không cho mở luồng (hiếm) — quay lại cách cũ: chuyển mã ra file rồi phát.
-      const oggPath = path.join(this.musicDir, `${base}.ogg`);
-      await this.media.transcodeToOgg(this.#ffmpeg, downloaded, oggPath);
-      track.files.push(oggPath);
-      resourceStream = this.media.openStream(oggPath);
-    } else {
-      session.stream = live;
-    }
-
-    session.player ??= voice.createAudioPlayer({
-      behaviors: { noSubscriber: voice.NoSubscriberBehavior.Play },
-    });
-    const resource = voice.createAudioResource(resourceStream, {
-      inputType: voice.StreamType.OggOpus,
-    });
-    connection.subscribe(session.player);
-    session.player.play(resource);
+    track.fileBase = base;
+    session.sourceFile = downloaded;
+    await this.#startPlayback(session, track, 0);
 
     this.logger?.info?.(
       `Nhạc: đang phát "${track.title}" (${session.guildId}) — chờ ${(
@@ -553,7 +595,69 @@ export class MusicPlayer {
       textChannelId: track.textChannelId,
       track,
       queueLength: session.tracks.length,
+      voiceChannelId: session.channelId,
     });
+  }
+
+  /**
+   * Bắt đầu (hoặc phát lại từ `startSeconds`) bài hiện tại.
+   *
+   * Tua = tắt luồng ffmpeg cũ rồi mở luồng mới có `-ss`. Nhờ vậy bài đã tải vẫn phát ngay,
+   * không phải chờ chuyển mã lại cả bài.
+   */
+  async #startPlayback(session, track, startSeconds = 0) {
+    const voice = await this.#lib();
+    const source = session.sourceFile ?? track.localPath ?? null;
+    if (!source) throw new Error('Không rõ file để phát.');
+
+    // tắt luồng đang chạy (nếu có) trước khi mở luồng mới
+    session.stream?.kill?.();
+    session.stream = null;
+
+    const connection = await this.#ensureVoice(session);
+    session.player ??= voice.createAudioPlayer({
+      behaviors: { noSubscriber: voice.NoSubscriberBehavior.Play },
+    });
+
+    let resourceStream = null;
+    let handle = null;
+
+    if (typeof this.media.openOpusStream === 'function') {
+      try {
+        this.#ffmpeg ??= await this.media.ensureFfmpeg({});
+      } catch {
+        this.#ffmpeg = null;
+      }
+      if (this.#ffmpeg) {
+        handle = this.media.openOpusStream(this.#ffmpeg, source, { startSeconds });
+        resourceStream = handle?.stream ?? null;
+      }
+    }
+
+    if (!resourceStream) {
+      if (startSeconds > 0) {
+        throw new Error('Máy chưa có ffmpeg nên chưa tua được (vẫn phát bình thường từ đầu).');
+      }
+      // Không mở được luồng: quay lại cách cũ — chuyển mã ra file rồi phát.
+      const oggPath = path.join(this.musicDir, `${track.fileBase ?? `track-${Date.now()}`}.ogg`);
+      await this.media.transcodeToOgg(this.#ffmpeg ?? 'ffmpeg', source, oggPath);
+      track.files.push(oggPath);
+      resourceStream = this.media.openStream(oggPath);
+    } else {
+      session.stream = handle;
+    }
+
+    session.playSeq += 1;
+    session.offsetSeconds = Math.max(0, Number(startSeconds) || 0);
+    session.startedAt = Date.now();
+
+    const resource = voice.createAudioResource(resourceStream, {
+      inputType: voice.StreamType.OggOpus,
+    });
+    connection.subscribe(session.player);
+    session.player.play(resource);
+    if (session.paused) session.player.pause?.();
+    return connection;
   }
 
   #waitUntilFinished(session) {
@@ -562,17 +666,27 @@ export class MusicPlayer {
 
     return new Promise((resolve) => {
       let timer = null;
+      let seq = session.playSeq;
       const done = () => {
-        player.off('idle', done);
+        player.off('idle', onIdle);
         player.off('error', onError);
         if (timer) this.timers.clearTimeout(timer);
         resolve();
+      };
+      // Vừa tua bài => trình phát phát lại từ vị trí mới; sự kiện 'idle' của bản cũ phải bỏ qua,
+      // nếu không hàng đợi tưởng bài đã hết và nhảy sang bài tiếp theo.
+      const onIdle = () => {
+        if (session.playSeq !== seq) {
+          seq = session.playSeq;
+          return;
+        }
+        done();
       };
       const onError = (error) => {
         this.logger?.warning?.(`Nhạc: lỗi khi phát — ${error?.message ?? error}`);
         done();
       };
-      player.on('idle', done);
+      player.on('idle', onIdle);
       player.on('error', onError);
 
       // Chốt an toàn: trình phát chết im lặng thì vẫn sang bài tiếp theo.

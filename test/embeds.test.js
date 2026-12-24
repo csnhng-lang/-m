@@ -7,6 +7,9 @@ import {
   FIELD_VALUE_LIMIT,
   buildErrorEmbed,
   buildHelpEmbed,
+  buildMusicButtons,
+  buildMusicSeekMenu,
+  buildNowPlayingEmbed,
   buildProfileEmbed,
   embedLength,
 } from '../src/embeds.js';
@@ -238,5 +241,78 @@ describe('embed phụ trợ', () => {
       privacyEnabled: true,
     });
     assert.ok(fieldNames(embed).includes('Riêng tư'));
+  });
+});
+
+describe('thẻ nhạc "đang phát"', () => {
+  const TRACK = {
+    title: 'LIST NHẠC MÙA ĐÔNG - OCEAN MUSIC',
+    url: 'https://www.tiktok.com/@omns57/video/123',
+    uploader: 'omns57',
+    duration: 3502,
+    requesterName: 'nguyenductrung0023',
+    thumbnail: 'https://p16-sign.tiktokcdn.com/cover.jpg',
+  };
+
+  it('hiện đủ tiêu đề, kênh, thời lượng, hàng đợi và người yêu cầu', () => {
+    const data = buildNowPlayingEmbed(TRACK, { queueLength: 0, channelName: 'nhac-chill' }).data;
+
+    assert.equal(data.title, TRACK.title);
+    assert.equal(data.url, TRACK.url);
+    assert.match(data.author.name, /ĐANG PHÁT/);
+    assert.match(data.author.name, /nhac-chill/);
+    assert.match(data.description, /omns57/);
+    assert.match(data.description, /58:22/);
+    assert.match(data.description, /0\*\* bài chờ/);
+    assert.match(data.description, /nguyenductrung0023/);
+    assert.equal(data.thumbnail.url, TRACK.thumbnail);
+    assert.ok(data.timestamp, 'có mốc thời gian');
+  });
+
+  it('có thanh tiến trình theo vị trí đang phát', () => {
+    const data = buildNowPlayingEmbed(TRACK, { position: 1751 }).data;
+    assert.match(data.description, /▰+🔘▱+/);
+    assert.match(data.description, /29:11/);   // vị trí
+    assert.match(data.description, /58:22/);   // tổng thời lượng
+    const start = buildNowPlayingEmbed(TRACK, { position: 0 }).data;
+    assert.match(start.description, /^🔘▱/, 'ở đầu bài thì núm nằm ngoài cùng bên trái');
+  });
+
+  it('tạm dừng thì đổi tiêu đề thẻ', () => {
+    const data = buildNowPlayingEmbed(TRACK, { paused: true }).data;
+    assert.match(data.author.name, /TẠM DỪNG/);
+  });
+
+  it('không có ảnh bìa / tiêu đề rỗng thì không làm hỏng thẻ', () => {
+    const data = buildNowPlayingEmbed(
+      { title: 'Bài không bìa', url: null, uploader: null, duration: 0, thumbnail: 'javascript:alert(1)' },
+      {},
+    ).data;
+    assert.equal(data.thumbnail, undefined, 'không nhận URL lạ');
+    assert.equal(data.url, undefined);
+    assert.match(data.description, /0\*\* bài chờ/);
+  });
+});
+
+describe('nút điều khiển nhạc', () => {
+  it('nút mặc định: Tạm dừng · ⏪15s · ⏩15s · Bỏ bài · Dừng', () => {
+    const labels = buildMusicButtons().components.map((button) => button.data.label);
+    assert.deepEqual(labels, ['Tạm dừng', '15s', '15s', 'Bỏ bài', 'Dừng']);
+  });
+
+  it('đang tạm dừng thì nút đầu thành Tiếp tục', () => {
+    const labels = buildMusicButtons({ paused: true }).components.map((button) => button.data.label);
+    assert.deepEqual(labels, ['Tiếp tục', '15s', '15s', 'Bỏ bài', 'Dừng']);
+  });
+
+  it('menu tua có các mốc bấm được, mốc cuối không vượt thời lượng', () => {
+    const row = buildMusicSeekMenu({ duration: 3502, position: 100 });
+    const options = row.components[0].options ?? row.components[0].data.options;
+    assert.ok(options.length >= 5);
+    assert.equal(row.components[0].data.custom_id, 'music:seek');
+    assert.equal(options[0].data.value, '0');
+    const last = Number(options.at(-1).data.value);
+    assert.ok(last <= 3502, 'không vượt quá thời lượng bài');
+    assert.ok(last >= 3400, 'mốc cuối phải gần hết bài');
   });
 });

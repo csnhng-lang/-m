@@ -222,6 +222,8 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     musicDir: String(env.MUSIC_DIR ?? 'data/music').trim(),
     musicLibraryDir: String(env.MUSIC_LIBRARY_DIR ?? 'data/music-library').trim(),
     musicLibraryMax: getInt(env, 'MUSIC_LIBRARY_MAX', 200),
+    // Bao lâu cập nhật thanh tiến trình trên thẻ "đang phát" (giây). 0 = không tự cập nhật.
+    musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 15),
     voiceNotifyJoin: getBool(env, 'VOICE_NOTIFY_JOIN', true),
     voiceNotifyLeave: getBool(env, 'VOICE_NOTIFY_LEAVE', true),
     voiceAllowedIds: getIdList(env, 'THOIGIAN_ALLOWED_IDS', DEFAULT_THOIGIAN_ALLOWED_IDS),
@@ -256,6 +258,7 @@ export function redactConfig(config) {
     musicDir: config.musicDir,
     musicLibraryDir: config.musicLibraryDir,
     musicLibraryMax: config.musicLibraryMax,
+    musicNowPlayingRefreshSeconds: config.musicNowPlayingRefreshSeconds,
     voiceStayChannelId: config.voiceStayChannelId,
     voiceStaySelfMute: config.voiceStaySelfMute,
     voiceStaySelfDeaf: config.voiceStaySelfDeaf,

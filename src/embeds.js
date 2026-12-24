@@ -3,7 +3,13 @@
  * Tách khỏi phần kết nối Discord để test được độc lập.
  */
 
-import { EmbedBuilder } from 'discord.js';
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+  StringSelectMenuBuilder,
+} from 'discord.js';
 
 import { visibleAccounts } from './accounts.js';
 import {
@@ -361,27 +367,142 @@ export function buildSuccessEmbed(message, { title = 'Xong' } = {}) {
     .setDescription(plainText(message, DESCRIPTION_LIMIT));
 }
 
-/** Embed "đang phát" cho tính năng nhạc TikTok. */
-export function buildNowPlayingEmbed(track, { queueLength = 0, title = '🎵 Đang phát' } = {}) {
-  const embed = new EmbedBuilder()
-    .setColor(DEFAULT_COLOR)
-    .setTitle(plainText(title, 256) || '🎵 Đang phát')
-    .setDescription(
-      `**[${plainText(track.title ?? 'Không rõ tên', 180)}](${track.url})**`,
-    );
-  if (track.uploader) embed.addFields({ name: 'Kênh', value: plainText(track.uploader, 100), inline: true });
-  if (track.duration) {
-    embed.addFields({ name: 'Thời lượng', value: formatClock(track.duration), inline: true });
-  }
-  embed.addFields({
-    name: 'Còn trong hàng đợi',
-    value: `${Math.max(0, Number(queueLength) || 0)} bài`,
-    inline: true,
+/** Embed "đang phát" — thẻ nhạc có thanh tiến trình, bìa, và nút điều khiển. */
+export const MUSIC_COLOR = 0x8b5cf6;
+
+/** Số đốt của thanh tiến trình. */
+export const PROGRESS_SEGMENTS = 18;
+
+/**
+ * Thanh tiến trình dạng chữ (Discord không có slider thật).
+ *
+ * Dùng ký tự khối đặc/rỗng để nhìn như thanh phát nhạc thật:
+ * `▰▰▰▰▰▰🔘▱▱▱▱▱▱▱▱▱▱▱▱`
+ */
+export function buildProgressBar(position, duration, { segments = PROGRESS_SEGMENTS } = {}) {
+  const total = Math.max(0, Number(duration) || 0);
+  const now = Math.max(0, Math.min(total || 0, Number(position) || 0));
+  const count = Math.max(5, Number(segments) || PROGRESS_SEGMENTS);
+  if (!total) return `${'▱'.repeat(count)}`;
+
+  const ratio = now / total;
+  const filled = Math.max(0, Math.min(count - 1, Math.round(ratio * (count - 1))));
+  return `${'▰'.repeat(filled)}🔘${'▱'.repeat(Math.max(0, count - 1 - filled))}`;
+}
+
+/**
+ * Dựng thẻ "đang phát".
+ *
+ * Bố cục dồn thông tin vào mô tả (trên điện thoại mỗi field chiếm một dòng riêng nên thẻ rất
+ * dài): thanh tiến trình → thời gian → kênh/hàng đợi → người yêu cầu, bìa video bên phải.
+ */
+export function buildNowPlayingEmbed(
+  track,
+  { queueLength = 0, channelName = null, title = 'Đang phát', paused = false, position = 0 } = {},
+) {
+  const name = plainText(track.title ?? 'Không rõ tên', 200);
+  const url = typeof track.url === 'string' && /^https?:\/\//i.test(track.url) ? track.url : null;
+  const duration = Math.max(0, Number(track.duration) || 0);
+
+  const embed = new EmbedBuilder().setColor(MUSIC_COLOR);
+
+  const header = paused ? '⏸️ TẠM DỪNG' : '🎧 ĐANG PHÁT';
+  embed.setAuthor({
+    name: fitText(channelName ? `${header} · ${channelName}` : header, 256),
   });
-  if (track.requesterId) {
-    embed.setFooter({ text: fitText(`Yêu cầu bởi ${track.requesterName ?? track.requesterId}`, 200) });
-  }
+
+  if (url) embed.setTitle(fitText(name, 256)).setURL(url);
+  else embed.setTitle(fitText(name, 256));
+
+  const clock = `${formatClock(position)}  ⎯  ${duration ? formatClock(duration) : '--:--'}`;
+  const lines = [
+    buildProgressBar(position, duration),
+    `\`${clock}\``,
+    '',
+  ];
+
+  const chips = [];
+  if (track.uploader) chips.push(`🎤 **${plainText(track.uploader, 100)}**`);
+  chips.push(`📃 **${Math.max(0, Number(queueLength) || 0)}** bài chờ`);
+  lines.push(chips.join('   ·   '));
+
+  const requester = track.requesterName ?? track.requesterId ?? null;
+  if (requester) lines.push(`🙋 Yêu cầu bởi **${plainText(requester, 100)}**`);
+
+  embed.setDescription(fitText(lines.join('\n'), DESCRIPTION_LIMIT));
+
+  const thumb = typeof track.thumbnail === 'string' && /^https?:\/\//i.test(track.thumbnail)
+    ? track.thumbnail
+    : null;
+  if (thumb) embed.setThumbnail(thumb);
+
+  embed.setFooter({ text: 'Bot nhạc' });
+  embed.setTimestamp(new Date());
   return embed;
+}
+
+/**
+ * Menu "Tua đến…" — Discord không cho kéo slider, nên chia bài thành các mốc bấm được
+ * (tối đa 25 mốc, Discord giới hạn).
+ */
+export function buildMusicSeekMenu({ duration = 0, position = 0, steps = 20 } = {}) {
+  const total = Math.max(0, Math.round(Number(duration) || 0));
+  const count = Math.max(2, Math.min(25, Math.round(Number(steps) || 20)));
+  const options = [];
+  if (total > 0) {
+    for (let index = 0; index < count; index += 1) {
+      const seconds = Math.round((total * index) / (count - 1));
+      // mốc cuối lùi lại 5 giây để không rơi vào đúng điểm kết thúc bài
+      const target = index === count - 1 ? Math.max(0, total - 5) : seconds;
+      options.push({
+        label: formatClock(target),
+        value: String(target),
+        description:
+          Math.abs(target - Number(position || 0)) < 2
+            ? 'Đang phát ở đây'
+            : `${Math.round((target / total) * 100)}% bài`,
+      });
+    }
+  }
+  return new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId('music:seek')
+      .setPlaceholder('⏩ Tua đến đoạn khác…')
+      .setMinValues(1)
+      .setMaxValues(1)
+      .addOptions(options.length ? options : [{ label: 'Chưa rõ thời lượng', value: '0' }]),
+  );
+}
+
+/** Hàng nút dưới thẻ nhạc: ⏸ Tạm dừng / ⏪ / ⏩ / ⏭ Bỏ bài / ⏹ Dừng. */
+export function buildMusicButtons({ paused = false } = {}) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('music:pause')
+      .setLabel(paused ? 'Tiếp tục' : 'Tạm dừng')
+      .setEmoji(paused ? '▶️' : '⏸️')
+      .setStyle(paused ? ButtonStyle.Success : ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId('music:back15')
+      .setLabel('15s')
+      .setEmoji('⏪')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('music:fwd15')
+      .setLabel('15s')
+      .setEmoji('⏩')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('music:skip')
+      .setLabel('Bỏ bài')
+      .setEmoji('⏭️')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('music:stop')
+      .setLabel('Dừng')
+      .setEmoji('⏹️')
+      .setStyle(ButtonStyle.Danger),
+  );
 }
 
 /** "3:07" */

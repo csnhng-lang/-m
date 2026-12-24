@@ -190,4 +190,19 @@ describe('openOpusStream', () => {
     handle.kill();
     assert.equal(calls.killed, true, 'kill phải tắt tiến trình ffmpeg');
   });
+
+  it('tua: đặt -ss TRƯỚC -i để ffmpeg nhảy đúng chỗ', () => {
+    let args = null;
+    const fakeSpawn = (command, argv) => {
+      args = argv;
+      return { stdout: {}, stderr: { resume: () => {} }, on: () => {}, kill: () => {} };
+    };
+    openOpusStream('ffmpeg', '/tmp/in.mp4', { spawnImpl: fakeSpawn, startSeconds: 75 });
+
+    const ssAt = args.indexOf('-ss');
+    const inputAt = args.indexOf('-i');
+    assert.ok(ssAt >= 0, 'phải có -ss');
+    assert.equal(args[ssAt + 1], '75');
+    assert.ok(ssAt < inputAt, '-ss phải đứng trước -i mới tua được');
+  });
 });

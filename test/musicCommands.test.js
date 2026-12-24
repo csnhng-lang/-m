@@ -29,6 +29,12 @@ function fakeInteraction({ customId = null, options = {}, userInChannel = 'C1' }
       getString: (name) => options[name] ?? null,
       getBoolean: (name) => options[name] ?? null,
     },
+    message: {
+      async edit(payload) {
+        this.edits.push(payload);
+      },
+      edits: [],
+    },
     async reply(payload) {
       replies.push(payload);
     },
@@ -42,7 +48,7 @@ function fakeInteraction({ customId = null, options = {}, userInChannel = 'C1' }
 }
 
 function fakeCtx({ libraryItems = [], overrides = {} } = {}) {
-  const calls = { stop: 0, skip: 0, removed: [], saved: [], enqueued: [] };
+  const calls = { stop: 0, skip: 0, pause: 0, paused: false, removed: [], saved: [], enqueued: [] };
   const items = [...libraryItems];
   const ctx = {
     config: { privacyRoleId: null, voiceAllowedIds: null, musicMaxMinutes: 120 },
@@ -57,6 +63,12 @@ function fakeCtx({ libraryItems = [], overrides = {} } = {}) {
       skip: () => {
         calls.skip += 1;
         return true;
+      },
+      isPaused: () => Boolean(calls.paused),
+      togglePause: () => {
+        calls.pause += 1;
+        calls.paused = !calls.paused;
+        return calls.paused ? 'paused' : 'resumed';
       },
       stop: async () => {
         calls.stop += 1;
@@ -98,6 +110,32 @@ describe('Nút trên thông báo đang phát', () => {
     assert.equal(calls.skip, 1);
     assert.equal(calls.stop, 0);
     assert.match(interaction.replies[0].embeds[0].data.description, /bỏ bài/i);
+  });
+
+  it('nút Tạm dừng: đổi sang Tiếp tục và cập nhật thẻ nhạc', async () => {
+    const interaction = fakeInteraction({ customId: 'music:pause' });
+    const { ctx, calls } = fakeCtx();
+    await handleMusicButton(interaction, ctx);
+
+    assert.equal(calls.pause, 1);
+    assert.match(interaction.replies[0].embeds[0].data.description, /tạm dừng/i);
+
+    const edited = interaction.message.edits.at(-1);
+    assert.ok(edited, 'phải sửa lại thẻ nhạc đang hiện');
+    assert.match(edited.embeds[0].data.author.name, /TẠM DỪNG/);
+    const labels = edited.components[0].components.map((button) => button.data.label);
+    assert.deepEqual(labels, ['Tiếp tục', '15s', '15s', 'Bỏ bài', 'Dừng']);
+  });
+
+  it('bấm Tạm dừng lần 2 thì phát tiếp', async () => {
+    const interaction = fakeInteraction({ customId: 'music:pause' });
+    const { ctx, calls } = fakeCtx();
+    await handleMusicButton(interaction, ctx);
+    const second = fakeInteraction({ customId: 'music:pause' });
+    await handleMusicButton(second, ctx);
+
+    assert.equal(calls.paused, false);
+    assert.match(second.replies[0].embeds[0].data.description, /tiếp tục/i);
   });
 
   it('người ở kênh khác bấm thì bị chặn', async () => {

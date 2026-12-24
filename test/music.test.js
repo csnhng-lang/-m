@@ -80,6 +80,12 @@ function fakeVoiceLib() {
         stop() {
           (this.handlers.idle ?? []).forEach((handler) => handler());
         },
+        pause() {
+          this.paused = true;
+        },
+        unpause() {
+          this.paused = false;
+        },
       };
       return player;
     },
@@ -413,6 +419,114 @@ describe('MusicPlayer — tốc độ bắt nhạc', () => {
     const kBefore = killed;
     player.skip(GUILD);
     assert.ok(killed > kBefore, 'bỏ bài phải tắt tiến trình ffmpeg');
+  });
+});
+
+describe('MusicPlayer — tua bài (thanh tiến trình)', () => {
+  it('không có bài nào thì seek trả về null', async () => {
+    const player = makePlayer();
+    assert.equal(await player.seek(GUILD, 30), null);
+    assert.equal(player.position(GUILD), 0);
+  });
+
+  it('seek mở lại luồng ffmpeg từ đúng vị trí mới', async () => {
+    const opened = [];
+    const voiceLib = fakeVoiceLib();
+    voiceLib.createAudioPlayer = () => ({
+      on: () => {},
+      off: () => {},
+      play: () => {},
+      stop: () => {},
+      pause() {},
+      unpause() {},
+    });
+    const player = makePlayer({
+      voiceLib,
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Bài test', duration: 300, uploader: null, webpageUrl: 'x' }),
+        openOpusStream: (ffmpeg, file, options = {}) => {
+          opened.push({ file, startSeconds: options.startSeconds ?? 0 });
+          return { stream: { fake: 'opus', destroy: () => {} }, kill: () => {} };
+        },
+      },
+    });
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/7',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    assert.equal(opened.at(-1).startSeconds, 0, 'lần đầu phát từ đầu');
+
+    const moved = await player.seek(GUILD, 75);
+    assert.equal(moved, 75);
+    assert.equal(opened.at(-1).startSeconds, 75, 'lần sau mở luồng từ 1:15');
+    assert.ok(player.position(GUILD) >= 74, 'vị trí báo về đúng chỗ vừa tua');
+    // bài vẫn là bài đó, hàng đợi không bị nhảy sang bài khác
+    assert.equal(player.status(GUILD).current.title, 'Bài test');
+  });
+
+  it('tua quá thời lượng thì kẹp lại trước điểm kết thúc', async () => {
+    const voiceLib = fakeVoiceLib();
+    voiceLib.createAudioPlayer = () => ({ on: () => {}, off: () => {}, play: () => {}, stop: () => {}, pause: () => {}, unpause: () => {} });
+    const player = makePlayer({
+      voiceLib,
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Ngắn', duration: 100, uploader: null, webpageUrl: 'x' }),
+        openOpusStream: () => ({ stream: { fake: 'opus', destroy: () => {} }, kill: () => {} }),
+      },
+    });
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/8',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const moved = await player.seek(GUILD, 9999);
+    assert.equal(moved, 98, 'giữ lại 2 giây cuối');
+  });
+});
+
+describe('MusicPlayer — tạm dừng / tiếp tục', () => {
+  it('không có bài nào đang phát thì không làm gì', () => {
+    const player = makePlayer();
+    assert.equal(player.togglePause(GUILD), null);
+    assert.equal(player.isPaused(GUILD), false);
+  });
+
+  it('bấm một lần thì dừng, bấm lần nữa thì phát tiếp', async () => {
+    // trình phát "chạy mãi" để còn tạm dừng được
+    const voiceLib = fakeVoiceLib();
+    voiceLib.createAudioPlayer = () => ({
+      on: () => {},
+      off: () => {},
+      play: () => {},
+      stop: () => {},
+      pause() {
+        this.paused = true;
+      },
+      unpause() {
+        this.paused = false;
+      },
+    });
+    const player = makePlayer({ voiceLib });
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/9',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    assert.equal(player.togglePause(GUILD), 'paused');
+    assert.equal(player.isPaused(GUILD), true);
+    assert.equal(player.togglePause(GUILD), 'resumed');
+    assert.equal(player.isPaused(GUILD), false);
   });
 });
 

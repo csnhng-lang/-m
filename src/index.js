@@ -12,10 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  ActionRowBuilder,
   ActivityType,
-  ButtonBuilder,
-  ButtonStyle,
   Client,
   Events,
   GatewayIntentBits,
@@ -24,7 +21,15 @@ import {
 
 import { CONTEXT_MENU_NAME, commandData, handleInteraction } from './commands.js';
 import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from './config.js';
-import { buildErrorEmbed, buildHelpEmbed, buildNowPlayingEmbed, buildSuccessEmbed, buildVoiceEventEmbed } from './embeds.js';
+import {
+  buildErrorEmbed,
+  buildHelpEmbed,
+  buildMusicButtons,
+  buildMusicSeekMenu,
+  buildNowPlayingEmbed,
+  buildSuccessEmbed,
+  buildVoiceEventEmbed,
+} from './embeds.js';
 import { GitHubClient } from './github.js';
 import { MAX_TARGETS_PER_MESSAGE, renderProfile } from './render.js';
 import { VOICE_AUDIT, lookupVoiceAction } from './audit.js';
@@ -162,6 +167,8 @@ export class AccountBot {
     this.store = new AccountStore(config.dataPath);
     this.github = config.githubEnrich ? new GitHubClient({ token: config.githubToken }) : null;
     this.cooldowns = new Map();
+    // Tin nhắn "đang phát" theo guild — để cập nhật thanh tiến trình định kỳ.
+    this.nowPlaying = new Map();
     // Luôn ghi nhận kênh thoại; VOICE_LOG=false chỉ tắt phần gửi thông báo ra kênh chat.
     this.voice = new VoiceTracker({ path: config.voiceLogPath, maxDays: config.voiceLogMaxDays });
     this.settings = new SettingsStore({ path: config.settingsPath });
@@ -297,7 +304,11 @@ export class AccountBot {
 
     let embed = null;
     if (type === 'start') {
-      embed = buildNowPlayingEmbed(payload.track, { queueLength: payload.queueLength ?? 0 });
+      embed = buildNowPlayingEmbed(payload.track, {
+        queueLength: payload.queueLength ?? 0,
+        channelName: await this.#voiceChannelName(payload.voiceChannelId),
+        paused: this.music?.isPaused?.(payload.guildId) ?? false,
+      });
     } else if (type === 'downloading') {
       embed = buildSuccessEmbed(
         `Video dài nên tải hơi lâu — bot vẫn đang xử lý "${payload.track?.title ?? 'bài này'}".`,
@@ -313,16 +324,95 @@ export class AccountBot {
     if (!embed) return;
     const components = [];
     if (type === 'start') {
+      components.push(buildMusicButtons());
       components.push(
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setCustomId('music:stop').setLabel('Dừng').setEmoji('⏹️').setStyle(ButtonStyle.Danger),
-          new ButtonBuilder().setCustomId('music:skip').setLabel('Bỏ bài').setEmoji('⏭️').setStyle(ButtonStyle.Secondary),
-        ),
+        buildMusicSeekMenu({ duration: payload.track?.duration ?? 0, position: 0 }),
       );
     }
-    await channel.send({ embeds: [embed], components }).catch((error) => {
-      this.logger.warning?.(`Nhạc: không gửi được thông báo (${error?.message ?? error}).`);
-    });
+    const sent = await channel
+      .send({ embeds: [embed], components })
+      .catch((error) => {
+        this.logger.warning?.(`Nhạc: không gửi được thông báo (${error?.message ?? error}).`);
+        return null;
+      });
+
+    if (type === 'start' && sent) {
+      this.#trackNowPlaying(payload.guildId, { channelId, messageId: sent.id });
+    } else if (type === 'queueEnd' || type === 'error') {
+      this.#stopNowPlaying(payload.guildId);
+    }
+  }
+
+  /**
+   * Cập nhật thanh tiến trình trên thẻ "đang phát" mỗi vài giây.
+   *
+   * Discord không có thanh kéo thật, nên bot sửa tin nhắn để thanh nhích dần; muốn tua thì bấm
+   * menu "⏩ Tua đến…" hoặc nút ⏪/⏩ 15 giây.
+   */
+  #trackNowPlaying(guildId, { channelId, messageId }) {
+    const key = String(guildId ?? '');
+    if (!key) return;
+    this.#stopNowPlaying(key);
+    this.nowPlaying.set(key, { channelId, messageId });
+
+    const configured = Number(this.config.musicNowPlayingRefreshSeconds ?? 15);
+    if (configured <= 0) return; // tắt tự cập nhật thanh tiến trình
+    const seconds = Math.max(5, configured);
+    const timer = setInterval(() => void this.#refreshNowPlaying(key), seconds * 1000);
+    timer?.unref?.();
+    this.nowPlaying.get(key).timer = timer;
+  }
+
+  #stopNowPlaying(guildId) {
+    const key = String(guildId ?? '');
+    const entry = this.nowPlaying.get(key);
+    if (entry?.timer) clearInterval(entry.timer);
+    this.nowPlaying.delete(key);
+  }
+
+  async #refreshNowPlaying(guildId) {
+    const entry = this.nowPlaying.get(String(guildId));
+    if (!entry) return;
+    const status = this.music?.status?.(guildId);
+    if (!status?.current) {
+      this.#stopNowPlaying(guildId);
+      return;
+    }
+
+    const channel = await this.client.channels.fetch(String(entry.channelId)).catch(() => null);
+    const message = await channel?.messages?.fetch?.(String(entry.messageId)).catch(() => null);
+    if (!message) {
+      this.#stopNowPlaying(guildId);
+      return;
+    }
+
+    const paused = this.music.isPaused?.(guildId) ?? false;
+    const position = this.music.position?.(guildId) ?? 0;
+    await message
+      .edit({
+        embeds: [
+          buildNowPlayingEmbed(status.current, {
+            queueLength: status.tracks.length,
+            channelName: await this.#voiceChannelName(status.channelId),
+            paused,
+            position,
+          }),
+        ],
+        components: [
+          buildMusicButtons({ paused }),
+          buildMusicSeekMenu({ duration: status.current?.duration ?? 0, position }),
+        ],
+      })
+      .catch(() => this.#stopNowPlaying(guildId));
+  }
+
+  /** Lấy tên kênh thoại để in lên thẻ nhạc ("ĐANG PHÁT · nhac-chill"). */
+  async #voiceChannelName(channelId) {
+    if (!channelId) return null;
+    const cached = this.client.channels.cache?.get?.(String(channelId));
+    if (cached?.name) return cached.name;
+    const fetched = await this.client.channels.fetch(String(channelId)).catch(() => null);
+    return fetched?.name ?? null;
   }
 
   async #onVoiceState(oldState, newState) {

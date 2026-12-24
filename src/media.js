@@ -170,6 +170,10 @@ export async function fetchInfo(ytdlp, url, { timeoutMs = 90000, runner = runPro
     title: String(info.title ?? 'Không rõ tên').slice(0, 200),
     duration: Number(info.duration ?? 0),
     uploader: info.uploader ? String(info.uploader).slice(0, 100) : null,
+    thumbnail:
+      typeof info.thumbnail === 'string' && /^https?:\/\//i.test(info.thumbnail)
+        ? info.thumbnail
+        : null,
     webpageUrl: String(info.webpage_url ?? url),
   };
 }
@@ -218,12 +222,19 @@ export async function downloadAudio(
  *
  * @returns {{stream: import('node:stream').Readable, process: object, kill: () => void}}
  */
-export function openOpusStream(ffmpeg, input, { bitrate = '96k', spawnImpl = spawn } = {}) {
+export function openOpusStream(
+  ffmpeg,
+  input,
+  { bitrate = '96k', startSeconds = 0, spawnImpl = spawn } = {},
+) {
+  const seek = Math.max(0, Number(startSeconds) || 0);
   const args = [
     '-hide_banner',
     '-loglevel',
     'error',
     '-nostdin',
+    // -ss đứng TRƯỚC -i: ffmpeg nhảy thẳng tới vị trí, không cần giải mã phần đầu.
+    ...(seek > 0 ? ['-ss', String(seek)] : []),
     '-i',
     input,
     '-vn',
