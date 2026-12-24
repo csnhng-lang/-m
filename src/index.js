@@ -324,7 +324,9 @@ export class AccountBot {
     if (!embed) return;
     const components = [];
     if (type === 'start') {
-      components.push(buildMusicButtons());
+      components.push(
+        buildMusicButtons({ position: 0, duration: payload.track?.duration ?? 0 }),
+      );
       components.push(
         buildMusicSeekMenu({ duration: payload.track?.duration ?? 0, position: 0 }),
       );
@@ -399,7 +401,11 @@ export class AccountBot {
           }),
         ],
         components: [
-          buildMusicButtons({ paused }),
+          buildMusicButtons({
+            paused,
+            position,
+            duration: status.current?.duration ?? 0,
+          }),
           buildMusicSeekMenu({ duration: status.current?.duration ?? 0, position }),
         ],
       })

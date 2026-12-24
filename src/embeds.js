@@ -398,7 +398,7 @@ export function buildProgressBar(position, duration, { segments = PROGRESS_SEGME
  */
 export function buildNowPlayingEmbed(
   track,
-  { queueLength = 0, channelName = null, title = 'Đang phát', paused = false, position = 0 } = {},
+  { queueLength = 0, channelName = null, state = null, paused = false, position = 0 } = {},
 ) {
   const name = plainText(track.title ?? 'Không rõ tên', 200);
   const url = typeof track.url === 'string' && /^https?:\/\//i.test(track.url) ? track.url : null;
@@ -406,7 +406,13 @@ export function buildNowPlayingEmbed(
 
   const embed = new EmbedBuilder().setColor(MUSIC_COLOR);
 
-  const header = paused ? '⏸️ TẠM DỪNG' : '🎧 ĐANG PHÁT';
+  const mode = state ?? (paused ? 'paused' : 'playing');
+  const HEADERS = {
+    playing: '🎧 ĐANG PHÁT',
+    paused: '⏸️ TẠM DỪNG',
+    stopped: '⏹️ ĐÃ DỪNG',
+  };
+  const header = HEADERS[mode] ?? HEADERS.playing;
   embed.setAuthor({
     name: fitText(channelName ? `${header} · ${channelName}` : header, 256),
   });
@@ -474,35 +480,58 @@ export function buildMusicSeekMenu({ duration = 0, position = 0, steps = 20 } = 
   );
 }
 
-/** Hàng nút dưới thẻ nhạc: ⏸ Tạm dừng / ⏪ / ⏩ / ⏭ Bỏ bài / ⏹ Dừng. */
-export function buildMusicButtons({ paused = false } = {}) {
+/**
+ * Hàng nút dưới thẻ nhạc: ⏸ Tạm dừng · ⏪ 15 giây · 15 giây ⏩ · ⏭ Bỏ bài · ⏹ Dừng.
+ *
+ * Discord vẽ nút theo bộ style cố định (không cho thêm bóng/độ nổi), nên cảm giác "đầm" phải
+ * đến từ: nhãn có đơn vị rõ ràng, emoji ở mọi nút, màu theo mức độ nguy hiểm, và nút tự xám đi
+ * khi không bấm được (đầu bài thì không lùi được, gần hết bài thì không tiến được, đã dừng thì
+ * cả hàng khoá lại) — bấm vào là thấy phản hồi ngay chứ không "câm".
+ */
+export function buildMusicButtons({ paused = false, position = 0, duration = 0, disabled = false } = {}) {
+  const atStart = Number(position) <= 1;
+  const atEnd = Number(duration) > 0 && Number(position) >= Number(duration) - 3;
+
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('music:pause')
       .setLabel(paused ? 'Tiếp tục' : 'Tạm dừng')
       .setEmoji(paused ? '▶️' : '⏸️')
-      .setStyle(paused ? ButtonStyle.Success : ButtonStyle.Primary),
+      .setStyle(paused ? ButtonStyle.Success : ButtonStyle.Primary)
+      .setDisabled(disabled),
     new ButtonBuilder()
       .setCustomId('music:back15')
-      .setLabel('15s')
+      .setLabel('15 giây')
       .setEmoji('⏪')
-      .setStyle(ButtonStyle.Secondary),
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(disabled || atStart),
     new ButtonBuilder()
       .setCustomId('music:fwd15')
-      .setLabel('15s')
+      .setLabel('15 giây')
       .setEmoji('⏩')
-      .setStyle(ButtonStyle.Secondary),
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(disabled || atEnd),
     new ButtonBuilder()
       .setCustomId('music:skip')
       .setLabel('Bỏ bài')
       .setEmoji('⏭️')
-      .setStyle(ButtonStyle.Secondary),
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(disabled),
     new ButtonBuilder()
       .setCustomId('music:stop')
       .setLabel('Dừng')
       .setEmoji('⏹️')
-      .setStyle(ButtonStyle.Danger),
+      .setStyle(ButtonStyle.Danger)
+      .setDisabled(disabled),
   );
+}
+
+/**
+ * Thẻ nhạc ở trạng thái "đã dừng / đã bỏ" — giữ nguyên nội dung nhưng khoá hết nút, để ai bấm
+ * nhầm vào thẻ cũ cũng hiểu là bài đó không còn điều khiển được nữa.
+ */
+export function buildMusicStoppedButtons() {
+  return buildMusicButtons({ disabled: true });
 }
 
 /** "3:07" */

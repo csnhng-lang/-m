@@ -9,6 +9,7 @@ import {
   buildHelpEmbed,
   buildMusicButtons,
   buildMusicSeekMenu,
+  buildMusicStoppedButtons,
   buildNowPlayingEmbed,
   buildProfileEmbed,
   embedLength,
@@ -295,14 +296,35 @@ describe('thẻ nhạc "đang phát"', () => {
 });
 
 describe('nút điều khiển nhạc', () => {
-  it('nút mặc định: Tạm dừng · ⏪15s · ⏩15s · Bỏ bài · Dừng', () => {
+  it('nút mặc định: Tạm dừng · ⏪15 giây · 15 giây⏩ · Bỏ bài · Dừng', () => {
     const labels = buildMusicButtons().components.map((button) => button.data.label);
-    assert.deepEqual(labels, ['Tạm dừng', '15s', '15s', 'Bỏ bài', 'Dừng']);
+    assert.deepEqual(labels, ['Tạm dừng', '15 giây', '15 giây', 'Bỏ bài', 'Dừng']);
   });
 
   it('đang tạm dừng thì nút đầu thành Tiếp tục', () => {
     const labels = buildMusicButtons({ paused: true }).components.map((button) => button.data.label);
-    assert.deepEqual(labels, ['Tiếp tục', '15s', '15s', 'Bỏ bài', 'Dừng']);
+    assert.deepEqual(labels, ['Tiếp tục', '15 giây', '15 giây', 'Bỏ bài', 'Dừng']);
+  });
+
+  it('mọi nút đều có emoji (nhìn "đầm" hơn nút chữ trơn)', () => {
+    for (const button of buildMusicButtons().components) {
+      assert.ok(button.data.emoji?.name, `${button.data.label} phải có emoji`);
+    }
+  });
+
+  it('ở đầu bài thì nút lùi bị khoá, gần hết bài thì nút tiến bị khoá', () => {
+    const atStart = buildMusicButtons({ position: 0, duration: 100 }).components;
+    assert.equal(atStart[1].data.disabled, true, 'đầu bài: không lùi được');
+    assert.equal(atStart[2].data.disabled, false);
+
+    const atEnd = buildMusicButtons({ position: 99, duration: 100 }).components;
+    assert.equal(atEnd[2].data.disabled, true, 'gần hết: không tiến được');
+  });
+
+  it('đã dừng thì cả hàng nút khoá lại', () => {
+    for (const button of buildMusicStoppedButtons().components) {
+      assert.equal(button.data.disabled, true);
+    }
   });
 
   it('menu tua có các mốc bấm được, mốc cuối không vượt thời lượng', () => {

@@ -48,7 +48,7 @@ function fakeInteraction({ customId = null, options = {}, userInChannel = 'C1' }
 }
 
 function fakeCtx({ libraryItems = [], overrides = {} } = {}) {
-  const calls = { stop: 0, skip: 0, pause: 0, paused: false, removed: [], saved: [], enqueued: [] };
+  const calls = { stop: 0, skip: 0, pause: 0, paused: false, seek: [], removed: [], saved: [], enqueued: [] };
   const items = [...libraryItems];
   const ctx = {
     config: { privacyRoleId: null, voiceAllowedIds: null, musicMaxMinutes: 120 },
@@ -63,6 +63,11 @@ function fakeCtx({ libraryItems = [], overrides = {} } = {}) {
       skip: () => {
         calls.skip += 1;
         return true;
+      },
+      position: () => 0,
+      seek: async (guildId, seconds) => {
+        calls.seek.push(seconds);
+        return seconds;
       },
       isPaused: () => Boolean(calls.paused),
       togglePause: () => {
@@ -124,7 +129,7 @@ describe('Nút trên thông báo đang phát', () => {
     assert.ok(edited, 'phải sửa lại thẻ nhạc đang hiện');
     assert.match(edited.embeds[0].data.author.name, /TẠM DỪNG/);
     const labels = edited.components[0].components.map((button) => button.data.label);
-    assert.deepEqual(labels, ['Tiếp tục', '15s', '15s', 'Bỏ bài', 'Dừng']);
+    assert.deepEqual(labels, ['Tiếp tục', '15 giây', '15 giây', 'Bỏ bài', 'Dừng']);
   });
 
   it('bấm Tạm dừng lần 2 thì phát tiếp', async () => {
@@ -136,6 +141,36 @@ describe('Nút trên thông báo đang phát', () => {
 
     assert.equal(calls.paused, false);
     assert.match(second.replies[0].embeds[0].data.description, /tiếp tục/i);
+  });
+
+  it('bấm Bỏ bài thì thẻ cũ bị khoá nút ngay', async () => {
+    const interaction = fakeInteraction({ customId: 'music:skip' });
+    const { ctx } = fakeCtx();
+    await handleMusicButton(interaction, ctx);
+    const edited = interaction.message.edits.at(-1);
+    assert.ok(edited, 'phải cập nhật thẻ cũ');
+    for (const button of edited.components[0].components) {
+      assert.equal(button.data.disabled, true, 'nút phải xám đi để không bấm lại được');
+    }
+  });
+
+  it('bấm Dừng thì thẻ cũ đổi thành ĐÃ DỪNG và khoá nút', async () => {
+    const interaction = fakeInteraction({ customId: 'music:stop' });
+    const { ctx } = fakeCtx();
+    await handleMusicButton(interaction, ctx);
+    const edited = interaction.message.edits.at(-1);
+    assert.match(edited.embeds[0].data.author.name, /ĐÃ DỪNG/);
+    for (const button of edited.components[0].components) {
+      assert.equal(button.data.disabled, true);
+    }
+  });
+
+  it('nút tua 15 giây gọi seek đúng vị trí', async () => {
+    const interaction = fakeInteraction({ customId: 'music:fwd15' });
+    const { ctx, calls } = fakeCtx();
+    await handleMusicButton(interaction, ctx);
+    assert.equal(calls.seek.at(-1), 15, 'đang ở 0:00 + 15 giây');
+    assert.match(interaction.replies[0].embeds[0].data.description, /0:15/);
   });
 
   it('người ở kênh khác bấm thì bị chặn', async () => {

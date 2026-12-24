@@ -20,6 +20,7 @@ import {
   buildHelpEmbed,
   buildMusicButtons,
   buildMusicSeekMenu,
+  buildMusicStoppedButtons,
   buildNowPlayingEmbed,
   buildSuccessEmbed,
   buildVoiceStatsEmbed,
@@ -983,7 +984,11 @@ export async function handleMusicButton(interaction, ctx) {
           }),
         ],
         components: [
-          buildMusicButtons({ paused: music.isPaused?.(interaction.guildId) ?? false }),
+          buildMusicButtons({
+            paused: music.isPaused?.(interaction.guildId) ?? false,
+            position: moved,
+            duration: fresh.current?.duration ?? 0,
+          }),
           buildMusicSeekMenu({ duration: fresh.current?.duration ?? 0, position: moved }),
         ],
       })
@@ -1017,7 +1022,11 @@ export async function handleMusicButton(interaction, ctx) {
           }),
         ],
         components: [
-          buildMusicButtons({ paused }),
+          buildMusicButtons({
+            paused,
+            position: updatedPosition,
+            duration: status.current?.duration ?? 0,
+          }),
           buildMusicSeekMenu({ duration: status.current?.duration ?? 0, position: updatedPosition }),
         ],
       })
@@ -1031,6 +1040,9 @@ export async function handleMusicButton(interaction, ctx) {
 
   if (action === 'skip') {
     music.skip(interaction.guildId);
+    await interaction.message
+      ?.edit?.({ components: [buildMusicStoppedButtons()] })
+      .catch(() => {});
     await interaction.reply({
       embeds: [buildSuccessEmbed(`Đã bỏ bài "${status.current?.title ?? 'đang phát'}".`)],
       ephemeral: true,
@@ -1040,6 +1052,17 @@ export async function handleMusicButton(interaction, ctx) {
 
   // mặc định: dừng hẳn
   await music.stop(interaction.guildId);
+  await interaction.message
+    ?.edit?.({
+      embeds: [
+        buildNowPlayingEmbed(status.current ?? { title: 'Đã dừng nhạc' }, {
+          queueLength: 0,
+          state: 'stopped',
+        }),
+      ],
+      components: [buildMusicStoppedButtons()],
+    })
+    .catch(() => {});
   await interaction.reply({
     embeds: [buildSuccessEmbed('Đã dừng nhạc và xoá hàng đợi.')],
     ephemeral: true,

@@ -3,32 +3,31 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Thẻ nhạc mới — có thanh tiến trình & tua</title>
+<title>Nút nhạc — cảm giác đầm hơn</title>
 <style>
   :root {
-    --bg: #16171a;
+    --bg: #141519;
     --chat: #313338;
     --embed: #2b2d31;
     --text: #dbdee1;
     --muted: #949ba4;
     --blurple: #5865f2;
-    --green: #57f287;
-    --red: #ed4245;
+    --green: #3ba55d;
+    --red: #da373c;
     --purple: #8b5cf6;
-    --gold: #e7c873;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
-    margin: 0; padding: 30px 16px 56px; background: var(--bg); color: var(--text);
+    margin: 0; padding: 28px 16px 56px; background: var(--bg); color: var(--text);
     font-family: "gg sans", "Noto Sans", Roboto, Helvetica, Arial, sans-serif;
-    display: flex; flex-direction: column; align-items: center; gap: 24px;
+    display: flex; flex-direction: column; align-items: center; gap: 22px;
   }
   h1 { font-size: 17px; font-weight: 700; color: #f2f3f5; margin: 0; text-align: center; }
+  .hint { font-size: 13px; color: #a8adb5; text-align: center; max-width: 520px; margin: -10px 0 0; }
   .label {
     font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
     font-weight: 700; width: 100%; max-width: 540px;
   }
-  .label b { color: var(--purple); }
   .chat { width: 100%; max-width: 540px; background: var(--chat); border-radius: 12px; padding: 14px; }
   .msg { display: flex; gap: 12px; }
   .avatar {
@@ -43,24 +42,23 @@
 
   .embed {
     position: relative; background: var(--embed); border-radius: 6px; overflow: hidden;
-    padding: 14px 16px 12px 18px; max-width: 440px;
-    box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 6px 18px rgba(0,0,0,.25);
+    padding: 14px 16px 12px 18px; max-width: 460px;
+    box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 8px 22px rgba(0,0,0,.28);
   }
   .embed::before {
     content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
     background: linear-gradient(180deg, #a78bfa, #7c3aed 55%, #4c1d95);
   }
-  .author { font-size: 12px; font-weight: 700; color: #f2f3f5; margin-bottom: 6px; letter-spacing: .02em; }
-  .title { font-size: 15.5px; font-weight: 700; color: #00a8fc; line-height: 1.32; margin-bottom: 10px; }
+  .author { font-size: 12px; font-weight: 700; color: #f2f3f5; margin-bottom: 6px; }
   .row { display: flex; gap: 14px; }
   .body { flex: 1 1 auto; min-width: 0; }
+  .title { font-size: 15.5px; font-weight: 700; color: #00a8fc; line-height: 1.32; margin-bottom: 10px; }
   .bar { font-size: 15px; letter-spacing: 1px; color: #8b5cf6; margin-bottom: 4px; }
   .bar .rest { color: #4b4d54; }
   .clock { font-size: 12.5px; color: #b8bcc4; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
   .clock b { color: #f2f3f5; }
   .chip { font-size: 14px; margin-bottom: 5px; }
   .chip b { color: #f2f3f5; }
-  .sep { height: 1px; background: rgba(255,255,255,.06); margin: 10px 0 8px; }
   .thumb {
     width: 84px; height: 84px; border-radius: 6px; flex: 0 0 84px; font-size: 26px;
     display: grid; place-items: center;
@@ -72,42 +70,78 @@
   .footer { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 10px; }
   .footer .dot { opacity: .5; }
 
-  .buttons { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  /* ---------------- NÚT: đầm, có chiều sâu, bấm là lún ---------------- */
+  .buttons { display: flex; gap: 9px; margin-top: 10px; flex-wrap: wrap; }
   .btn {
-    display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600;
-    padding: 8px 14px; border-radius: 4px; border: 0; color: #fff;
+    --top: #6b7bff; --bottom: #4752d6; --edge: #2b3494;
+    position: relative; display: inline-flex; align-items: center; gap: 8px;
+    font: 600 14.5px/1 inherit; color: #fff; padding: 11px 16px; border-radius: 7px;
+    border: 1px solid rgba(255,255,255,.14);
+    background: linear-gradient(180deg, var(--top), var(--bottom));
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.22) inset,
+      0 -2px 0 var(--edge) inset,
+      0 3px 8px rgba(0,0,0,.42);
+    transition: transform .06s ease-out, box-shadow .06s ease-out, filter .12s;
+    cursor: pointer; user-select: none;
   }
-  .btn.primary { background: var(--blurple); }
-  .btn.secondary { background: #4e5058; }
-  .btn.danger { background: var(--red); }
-  .btn.success { background: #248046; }
+  .btn:hover { filter: brightness(1.09); }
+  .btn:active {
+    transform: translateY(2px);
+    box-shadow:
+      0 2px 6px rgba(0,0,0,.35) inset,
+      0 1px 0 rgba(0,0,0,.35),
+      0 1px 2px rgba(0,0,0,.3);
+  }
+  .btn .ico { font-size: 15px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+  .btn.primary  { --top: #6b7bff; --bottom: #4752d6; --edge: #2b3494; }
+  .btn.success  { --top: #4fbf74; --bottom: #2f8f52; --edge: #1e6138; }
+  .btn.secondary{ --top: #5b5e67; --bottom: #43464e; --edge: #2a2c31; }
+  .btn.danger   { --top: #f0575c; --bottom: #b52a2e; --edge: #7d1b1e; }
+  .btn[disabled] {
+    cursor: not-allowed; filter: none; transform: none;
+    --top: #3a3d44; --bottom: #33363c; --edge: #26282d;
+    color: #8a8f98; border-color: rgba(255,255,255,.05);
+    box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 1px 3px rgba(0,0,0,.3);
+  }
+  .btn.latched {
+    animation: latch .35s ease-out;
+  }
+  @keyframes latch {
+    0%   { transform: translateY(2px) scale(.985); }
+    55%  { transform: translateY(-1px) scale(1.015); }
+    100% { transform: translateY(0) scale(1); }
+  }
   .select {
-    margin-top: 8px; width: 100%; max-width: 440px; display: flex; align-items: center;
-    justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 4px;
-    background: #1e1f22; border: 1px solid #3f4147; color: #9aa0a8; font-size: 14px;
+    margin-top: 9px; width: 100%; max-width: 460px; display: flex; align-items: center;
+    justify-content: space-between; gap: 10px; padding: 12px 13px; border-radius: 7px;
+    background: linear-gradient(180deg, #23242a, #1c1d22);
+    border: 1px solid rgba(255,255,255,.1);
+    box-shadow: 0 1px 0 rgba(255,255,255,.07) inset, 0 3px 8px rgba(0,0,0,.35);
+    color: #b3b8c0; font-size: 14.5px; cursor: pointer;
   }
-  .select .caret { font-size: 11px; opacity: .8; }
+  .select:active { transform: translateY(2px); box-shadow: 0 2px 6px rgba(0,0,0,.4) inset; }
   .note {
-    max-width: 540px; font-size: 13px; color: var(--muted); line-height: 1.65;
-    background: #232428; border-radius: 10px; padding: 14px 16px;
-    border: 1px solid rgba(139,92,246,.25);
+    max-width: 540px; font-size: 13px; color: #a8adb5; line-height: 1.65;
+    background: #1e1f24; border-radius: 10px; padding: 14px 16px;
+    border: 1px solid rgba(139,92,246,.22);
   }
   .note b { color: #e9e9ec; }
-  .note .k { color: var(--gold); font-weight: 700; }
-  code { background: #1e1f22; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+  code { background: #14161a; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
 </style>
 </head>
 <body>
-  <h1>Thẻ nhạc mới — thanh tiến trình + tua + bố cục gọn</h1>
+  <h1>Nút nhạc — đầm, có chiều sâu, bấm là lún</h1>
+  <p class="hint">Sếp thử <b>ấn giữ</b> các nút bên dưới (điện thoại hay máy tính đều được) để cảm nhận độ lún.</p>
 
-  <div class="label">① Đang phát · <b>thanh tiến trình tự nhích mỗi 15 giây</b></div>
+  <div class="label">① Đang phát — bấm thử ⏸ để xem nút đổi trạng thái</div>
   <div class="chat">
     <div class="msg">
       <div class="avatar">🎧</div>
       <div>
         <div class="who"><b>Cha mày</b><span class="tag">✓ APP</span><span class="time">12:29</span></div>
         <div class="embed">
-          <div class="author">🎧 ĐANG PHÁT · nhac-chill</div>
+          <div class="author" id="hdr1">🎧 ĐANG PHÁT · nhac-chill</div>
           <div class="row">
             <div class="body">
               <div class="title">LIST NHẠC MÙA ĐÔNG - OCEAN MUSIC #nhachaymoingay…</div>
@@ -120,88 +154,69 @@
           </div>
           <div class="footer">Bot nhạc <span class="dot">•</span> hôm nay 12:29</div>
         </div>
-        <div class="buttons">
-          <button class="btn primary">⏸️ Tạm dừng</button>
-          <button class="btn secondary">⏪ 15s</button>
-          <button class="btn secondary">15s ⏩</button>
-          <button class="btn secondary">⏭️ Bỏ bài</button>
-          <button class="btn danger">⏹️ Dừng</button>
+
+        <div class="buttons" id="row1">
+          <button class="btn primary" onclick="togglePause(this)"><span class="ico">⏸️</span><span class="txt">Tạm dừng</span></button>
+          <button class="btn secondary" disabled><span class="ico">⏪</span><span class="txt">15 giây</span></button>
+          <button class="btn secondary"><span class="ico">⏩</span><span class="txt">15 giây</span></button>
+          <button class="btn secondary"><span class="ico">⏭️</span><span class="txt">Bỏ bài</span></button>
+          <button class="btn danger"><span class="ico">⏹️</span><span class="txt">Dừng</span></button>
         </div>
-        <div class="select"><span>⏩ Tua đến đoạn khác…</span><span class="caret">▲</span></div>
+        <div class="select"><span>⏩ Tua đến đoạn khác…</span><span style="font-size:11px;opacity:.8">▲</span></div>
       </div>
     </div>
   </div>
 
-  <div class="label">② Bấm ô <b>“Tua đến đoạn khác…”</b> → chọn mốc (thay cho kéo slider)</div>
+  <div class="label">② Đã dừng — cả hàng khoá lại, nhìn là biết hết bấm được</div>
   <div class="chat">
     <div class="msg">
       <div class="avatar">🎧</div>
       <div>
-        <div class="who"><b>Cha mày</b><span class="tag">✓ APP</span><span class="time">12:33</span></div>
-        <div class="embed" style="margin-bottom:8px">
-          <div class="author">🎧 ĐANG PHÁT · nhac-chill</div>
-          <div class="title">LIST NHẠC MÙA ĐÔNG - OCEAN MUSIC #nhachaymoingay…</div>
-          <div class="bar">▰▰▰▰▰▰▰🔘<span class="rest">▱▱▱▱▱▱▱▱▱▱▱</span></div>
+        <div class="who"><b>Cha mày</b><span class="tag">✓ APP</span><span class="time">12:41</span></div>
+        <div class="embed" style="opacity:.92">
+          <div class="author">⏹️ ĐÃ DỪNG · nhac-chill</div>
+          <div class="title" style="color:#8a8f98">LIST NHẠC MÙA ĐÔNG - OCEAN MUSIC #nhachaymoingay…</div>
+          <div class="bar" style="color:#4b4d54">▰▰▰▰▰▰▰🔘<span class="rest">▱▱▱▱▱▱▱▱▱▱▱</span></div>
           <div class="clock"><b>21:04</b> ⎯ 58:22</div>
-        </div>
-        <div style="background:#111214;border:1px solid #3f4147;border-radius:8px;overflow:hidden;max-width:440px;font-size:14px">
-          <div style="padding:10px 12px;color:#9aa0a8;border-bottom:1px solid #2b2d31">⏩ Tua đến đoạn khác…</div>
-          <div style="padding:11px 12px;background:#35373c;display:flex;justify-content:space-between"><span>0:00</span><span style="color:#949ba4;font-size:12px">0% bài</span></div>
-          <div style="padding:11px 12px;display:flex;justify-content:space-between"><span>6:08</span><span style="color:#949ba4;font-size:12px">11% bài</span></div>
-          <div style="padding:11px 12px;display:flex;justify-content:space-between"><span>12:16</span><span style="color:#949ba4;font-size:12px">21% bài</span></div>
-          <div style="padding:11px 12px;background:rgba(139,92,246,.14);color:#c4b5fd;display:flex;justify-content:space-between"><span>21:04 · đang phát</span><span style="font-size:12px">36% bài</span></div>
-          <div style="padding:11px 12px;display:flex;justify-content:space-between"><span>30:00</span><span style="color:#949ba4;font-size:12px">51% bài</span></div>
-          <div style="padding:11px 12px;display:flex;justify-content:space-between"><span>44:30</span><span style="color:#949ba4;font-size:12px">76% bài</span></div>
-          <div style="padding:11px 12px;display:flex;justify-content:space-between"><span>58:17</span><span style="color:#949ba4;font-size:12px">99% bài</span></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="label">③ Đang tạm dừng</div>
-  <div class="chat">
-    <div class="msg">
-      <div class="avatar">🎧</div>
-      <div>
-        <div class="who"><b>Cha mày</b><span class="tag">✓ APP</span><span class="time">12:35</span></div>
-        <div class="embed">
-          <div class="author">⏸️ TẠM DỪNG · nhac-chill</div>
-          <div class="row">
-            <div class="body">
-              <div class="title">LIST NHẠC MÙA ĐÔNG - OCEAN MUSIC #nhachaymoingay…</div>
-              <div class="bar" style="color:#6b7280">▰▰▰▰▰▰▰🔘<span class="rest">▱▱▱▱▱▱▱▱▱▱▱</span></div>
-              <div class="clock"><b>21:04</b> ⎯ 58:22</div>
-              <div class="chip">🎤 <b>omns57</b>   ·   📃 <b>0</b> bài chờ</div>
-              <div class="chip">🙋 Yêu cầu bởi <b>nguyenductrung0023</b></div>
-            </div>
-            <div class="thumb">🎵</div>
-          </div>
-          <div class="footer">Bot nhạc <span class="dot">•</span> hôm nay 12:35</div>
+          <div class="footer">Bot nhạc <span class="dot">•</span> hôm nay 12:41</div>
         </div>
         <div class="buttons">
-          <button class="btn success">▶️ Tiếp tục</button>
-          <button class="btn secondary">⏪ 15s</button>
-          <button class="btn secondary">15s ⏩</button>
-          <button class="btn secondary">⏭️ Bỏ bài</button>
-          <button class="btn danger">⏹️ Dừng</button>
+          <button class="btn primary" disabled><span class="ico">⏸️</span><span class="txt">Tạm dừng</span></button>
+          <button class="btn secondary" disabled><span class="ico">⏪</span><span class="txt">15 giây</span></button>
+          <button class="btn secondary" disabled><span class="ico">⏩</span><span class="txt">15 giây</span></button>
+          <button class="btn secondary" disabled><span class="ico">⏭️</span><span class="txt">Bỏ bài</span></button>
+          <button class="btn danger" disabled><span class="ico">⏹️</span><span class="txt">Dừng</span></button>
         </div>
-        <div class="select"><span>⏩ Tua đến đoạn khác…</span><span class="caret">▲</span></div>
+        <div class="select" style="opacity:.55"><span>⏩ Tua đến đoạn khác…</span></div>
       </div>
     </div>
   </div>
 
   <div class="note">
-    <b>Cách “kéo” hoạt động thật:</b> Discord <b>không cho</b> bot làm slider kéo tay, nên em làm
-    <span class="k">thanh tiến trình + 3 cách tua</span>:<br />
-    1. Thanh <code>▰▰▰🔘▱▱▱</code> + số thời gian — bot tự sửa tin nhắn <b>mỗi 15 giây</b> nên nhích dần như đang chạy<br />
-    2. Nút <b>⏪ 15s</b> / <b>⏩ 15s</b> — tua nhanh lùi/tới<br />
-    3. Menu <b>⏩ Tua đến đoạn khác…</b> — chọn mốc bất kỳ (bài chia 20 mốc, bấm 1 phát là nhảy đúng chỗ)<br /><br />
-    <b>Kỹ thuật:</b> tua = bot tắt luồng ffmpeg cũ, mở luồng mới bằng <code>-ss &lt;giây&gt;</code> nên
-    <b>vẫn có tiếng sau ~0,08 giây</b> chứ không chờ xử lý lại cả bài. Đã đo thật: bài test 440 Hz
-    chuyển sang 880 Hz ở phút 2:30 — tua tới 3:20 thì ra đúng 880 Hz.
-    <br /><br />
-    <b>Bố cục luxury:</b> viền gradient tím, thanh tiến trình tím nhạt, ảnh bìa có bóng đổ,
-    khối thời gian dạng <code>21:04 ⎯ 58:22</code>, hai dòng thông tin thay cho 3 khối field cao lêu nghêu.
+    <b>Nói thật với sếp:</b> hình dáng nút trong Discord là do <b>Discord vẽ</b> — bot không thêm được
+    bóng đổ hay hiệu ứng lún như trong hình mô phỏng này. Nên cảm giác “đầm” em làm bằng thứ bot
+    <b>điều khiển được</b>:<br /><br />
+    1. <b>Nhãn có đơn vị + emoji ở mọi nút</b> — trước là <code>15s</code> trơ trọi, giờ là <code>⏪ 15 giây</code><br />
+    2. <b>Màu theo mức nguy hiểm</b>: tím = phát/tạm dừng · xám = tua & bỏ bài · đỏ = dừng (bấm là mất nhạc)<br />
+    3. <b>Nút biết trạng thái</b>: ở đầu bài thì <code>⏪</code> xám đi, gần hết bài thì <code>⏩</code> xám đi<br />
+    4. <b>Bấm là thấy phản hồi ngay</b>: thẻ nhạc cập nhật tức thì, và bỏ bài/dừng thì <b>khoá luôn cả hàng nút</b> (khung ②) để không ai bấm lại thẻ cũ<br />
+    5. Thẻ “đã dừng” đổi đầu thẻ thành <b>⏹️ ĐÃ DỪNG</b> thay vì để “ĐANG PHÁT” gây hiểu lầm
   </div>
+
+<script>
+  function togglePause(btn) {
+    const paused = btn.dataset.paused === '1';
+    btn.dataset.paused = paused ? '0' : '1';
+    btn.className = 'btn ' + (paused ? 'primary' : 'success');
+    btn.querySelector('.ico').textContent = paused ? '⏸️' : '▶️';
+    btn.querySelector('.txt').textContent = paused ? 'Tạm dừng' : 'Tiếp tục';
+    document.getElementById('hdr1').textContent = paused
+      ? '🎧 ĐANG PHÁT · nhac-chill'
+      : '⏸️ TẠM DỪNG · nhac-chill';
+    btn.classList.remove('latched');
+    void btn.offsetWidth;
+    btn.classList.add('latched');
+  }
+</script>
 </body>
 </html>
