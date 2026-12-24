@@ -268,3 +268,37 @@ export function describeYtDlpError(result) {
 export async function removeQuietly(...files) {
   await Promise.all(files.filter(Boolean).map((file) => fsp.rm(file, { force: true }).catch(() => {})));
 }
+
+/**
+ * Kiểm tra nhanh (không tải gì) xem máy đã có ffmpeg / yt-dlp chưa.
+ * Dùng cho log lúc khởi động để biết ngay vì sao `/nhac` không chạy.
+ */
+export async function checkMediaTools({ binDir = 'data/bin', env = process.env, runner = runProcess } = {}) {
+  const status = { ffmpeg: null, ytdlp: null };
+
+  const ffEnv = String(env.FFMPEG_PATH ?? '').trim();
+  if (ffEnv) {
+    status.ffmpeg = (await exists(ffEnv)) ? ffEnv : null;
+  } else {
+    try {
+      const mod = await import('ffmpeg-static');
+      const bin = mod.default ?? mod;
+      if (typeof bin === 'string' && (await exists(bin))) status.ffmpeg = bin;
+    } catch {
+      /* không có ffmpeg-static */
+    }
+    if (!status.ffmpeg) {
+      const probe = await runner('ffmpeg', ['-version'], { timeoutMs: 10000 });
+      if (probe.code === 0) status.ffmpeg = 'ffmpeg';
+    }
+  }
+
+  const ytEnv = String(env.YTDLP_PATH ?? '').trim();
+  if (ytEnv && (await exists(ytEnv))) {
+    status.ytdlp = ytEnv;
+  } else {
+    const local = path.join(binDir, 'yt-dlp');
+    if (await exists(local)) status.ytdlp = local;
+  }
+  return status;
+}

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
-import { downloadAudio, ensureYtDlp, transcodeToOgg } from '../src/media.js';
+import { checkMediaTools, downloadAudio, ensureYtDlp, transcodeToOgg } from '../src/media.js';
 
 const tmpRoot = path.join(os.tmpdir(), `media-test-${process.pid}`);
 
@@ -139,5 +139,31 @@ describe('transcodeToOgg', () => {
       }),
       /ffmpeg lỗi/,
     );
+  });
+});
+
+describe('checkMediaTools', () => {
+  it('báo chưa có yt-dlp khi thư mục trống', async () => {
+    const tools = await checkMediaTools({
+      binDir: path.join(tmpRoot, 'empty-bin'),
+      env: {},
+      runner: async () => ({ code: -1, stdout: '', stderr: 'ENOENT' }),
+    });
+    assert.equal(tools.ytdlp, null);
+  });
+
+  it('thấy yt-dlp đã tải sẵn trong data/bin', async () => {
+    const binDir = path.join(tmpRoot, 'has-bin');
+    await fsp.mkdir(binDir, { recursive: true });
+    const file = path.join(binDir, 'yt-dlp');
+    await fsp.writeFile(file, '#!/bin/sh\n');
+    await fsp.chmod(file, 0o755);
+
+    const tools = await checkMediaTools({
+      binDir,
+      env: {},
+      runner: async () => ({ code: -1, stdout: '', stderr: 'ENOENT' }),
+    });
+    assert.equal(tools.ytdlp, file);
   });
 });

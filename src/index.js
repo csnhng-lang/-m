@@ -24,6 +24,7 @@ import { SettingsStore } from './settings.js';
 import { PendingVoiceActions } from './voiceActions.js';
 import { VoiceStay } from './voiceStay.js';
 import { MusicPlayer } from './music.js';
+import { checkMediaTools } from './media.js';
 import { AccountStore, StoreError } from './store.js';
 import { VoiceTracker, planVoiceSync } from './voice.js';
 
@@ -384,6 +385,10 @@ export class AccountBot {
       );
     }
 
+    if (this.config.musicEnabled) {
+      void this.#logMediaTools();
+    }
+
     await this.#syncVoiceStates();
     // Thử lại một lần sau 15 giây: lúc mới ready, cache kênh thoại có thể chưa đủ.
     setTimeout(() => void this.#syncVoiceStates(), 15000).unref?.();
@@ -429,11 +434,32 @@ export class AccountBot {
       }
       this.logger.info(
         this.config.guildId
-          ? `Đã đồng bộ ${count} lệnh vào guild ${this.config.guildId}`
+          ? `Đã đồng bộ ${count} lệnh vào guild ${this.config.guildId}` +
+            (count < 10 ? ' — THIẾU LỆNH (bản cũ?): bản mới có 10 lệnh' : '')
           : `Đã đồng bộ ${count} lệnh toàn cục (có thể mất tới 1 giờ mới hiện; đặt GUILD_ID để hiện ngay)`,
       );
     } catch (error) {
       this.logger.error(`Đồng bộ lệnh slash thất bại: ${error.message}`);
+    }
+  }
+
+  /** Log tình trạng ffmpeg / yt-dlp để biết ngay vì sao `/nhac` không chạy. */
+  async #logMediaTools() {
+    try {
+      const tools = await checkMediaTools({
+        binDir: join(dirname(this.config.musicDir ?? 'data/music'), 'bin'),
+      });
+      this.logger.info(
+        `Nhạc: BẬT · ffmpeg: ${tools.ffmpeg ?? 'CHƯA CÓ (chạy npm install để cài ffmpeg-static)'}` +
+          ` · yt-dlp: ${tools.ytdlp ?? 'chưa có — sẽ tự tải ở lần /nhac đầu tiên'}`,
+      );
+      if (!tools.ffmpeg) {
+        this.logger.warning(
+          'Nhạc: thiếu ffmpeg nên /nhac sẽ báo lỗi. Cách sửa: Redeploy để npm install cài ffmpeg-static, hoặc đặt FFMPEG_PATH.',
+        );
+      }
+    } catch (error) {
+      this.logger.warning(`Nhạc: không kiểm tra được công cụ (${error?.message ?? error}).`);
     }
   }
 
