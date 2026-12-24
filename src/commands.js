@@ -152,6 +152,12 @@ export function commandData() {
           .setDescription('Link video TikTok (dán link chia sẻ cũng được)')
           .setMaxLength(500),
       )
+      .addStringOption((option) =>
+        option
+          .setName('luu')
+          .setDescription('Phát một bài ĐÃ LƯU trong kho (nhập mã bài, ví dụ m1abc)')
+          .setMaxLength(100),
+      )
       .addBooleanOption((option) =>
         option.setName('hangdoi').setDescription('Xem bài đang phát và hàng đợi'),
       )
@@ -160,6 +166,25 @@ export function commandData() {
         option.setName('dung').setDescription('Dừng nhạc và xoá hàng đợi'),
       )
       .addBooleanOption((option) => option.setName('roi').setDescription('Dừng nhạc và rời kênh thoại')),
+  ).toJSON();
+
+  const luunhac = guildOnly(
+    new SlashCommandBuilder()
+      .setName('luunhac')
+      .setDescription('Lưu nhạc TikTok vào kho để phát lại nhanh (không cần tải lại)')
+      .addStringOption((option) =>
+        option
+          .setName('link')
+          .setDescription('Link TikTok cần lưu vào kho')
+          .setMaxLength(500),
+      )
+      .addStringOption((option) =>
+        option.setName('xoa').setDescription('Xoá một bài khỏi kho (nhập mã bài)').setMaxLength(100),
+      )
+      .addBooleanOption((option) =>
+        option.setName('danhsach').setDescription('Xem danh sách bài đã lưu'),
+      )
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   ).toJSON();
 
   const help = guildOnly(
@@ -249,6 +274,7 @@ export function commandData() {
     kenhlog,
     treothoat,
     nhac,
+    luunhac,
     ngatketnoi,
     chuyenkenh,
     contextMenu,
@@ -810,6 +836,49 @@ export async function handleMusicCommand(interaction, ctx) {
     return;
   }
 
+  const savedId = interaction.options.getString('luu');
+  if (savedId) {
+    const item = music.library?.get(savedId) ?? null;
+    if (!item) {
+      await replyMusic(
+        interaction,
+        buildErrorEmbed(`Không tìm thấy bài "${savedId}" trong kho. Xem danh sách bằng /luunhac`),
+      );
+      return;
+    }
+    const channelId = ctx.settings?.get('stayChannelId') ?? ctx.config.voiceStayChannelId ?? null;
+    const memberChannel = interaction.member?.voice?.channelId ?? null;
+    const targetChannel = channelId ?? memberChannel;
+    if (!targetChannel) {
+      await replyMusic(
+        interaction,
+        buildErrorEmbed('Bạn chưa vào kênh thoại nào. Vào một kênh thoại rồi gõ lại.'),
+      );
+      return;
+    }
+    try {
+      const { position } = await music.enqueue({
+        guildId,
+        guild: interaction.guild,
+        channelId: targetChannel,
+        adapterCreator: interaction.guild?.voiceAdapterCreator ?? null,
+        textChannelId: interaction.channelId,
+        savedItem: item,
+        requesterId: interaction.user.id,
+        requesterName: interaction.user.username,
+      });
+      await replyMusic(
+        interaction,
+        buildSuccessEmbed(`Đã thêm "${item.title}" vào hàng đợi (vị trí ${position}).`, {
+          title: '💾 Bài đã lưu',
+        }),
+      );
+    } catch (error) {
+      await replyMusic(interaction, buildErrorEmbed(error?.message ?? String(error)));
+    }
+    return;
+  }
+
   const parsed = parseMusicUrl(link);
   if (!parsed.ok) {
     await replyMusic(interaction, buildErrorEmbed(parsed.reason));
@@ -850,6 +919,126 @@ export async function handleMusicCommand(interaction, ctx) {
   } catch (error) {
     await replyMusic(interaction, buildErrorEmbed(error?.message ?? String(error)));
   }
+}
+
+/** Nút bấm trên thông báo "đang phát": ⏹ Dừng / ⏭ Bỏ bài. */
+export async function handleMusicButton(interaction, ctx) {
+  const music = ctx.music ?? null;
+  if (!music) {
+    await interaction.reply({ embeds: [buildErrorEmbed('Tính năng phát nhạc chưa bật.')], ephemeral: true });
+    return;
+  }
+
+  const action = String(interaction.customId).split(':')[1];
+  const status = music.status(interaction.guildId);
+  if (!status.current && !status.tracks.length) {
+    await interaction.reply({
+      embeds: [buildSuccessEmbed('Hiện không có bài nào đang phát.')],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (!canControlMusic(interaction, ctx, status.channelId)) {
+    await interaction.reply({
+      embeds: [
+        buildErrorEmbed('Bạn phải ở cùng kênh thoại với bot (hoặc có quyền Quản lý server) mới bấm được.'),
+      ],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (action === 'skip') {
+    music.skip(interaction.guildId);
+    await interaction.reply({
+      embeds: [buildSuccessEmbed(`Đã bỏ bài "${status.current?.title ?? 'đang phát'}".`)],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  // mặc định: dừng hẳn
+  await music.stop(interaction.guildId);
+  await interaction.reply({
+    embeds: [buildSuccessEmbed('Đã dừng nhạc và xoá hàng đợi.')],
+    ephemeral: true,
+  });
+}
+
+function buildLibraryText(items) {
+  if (!items.length) {
+    return 'Kho nhạc đang trống. Dùng `/luunhac link:<link TikTok>` để lưu bài đầu tiên.';
+  }
+  const lines = [`Đã lưu ${items.length} bài (mới nhất trước):`];
+  items.forEach((item) => {
+    const length = item.duration ? ` · ${formatDuration(item.duration)}` : '';
+    lines.push(`\`${item.id}\` — ${item.title}${length}`);
+  });
+  lines.push('');
+  lines.push('Phát lại: `/nhac luu:<mã bài>`');
+  return lines.join('\n');
+}
+
+/** `/luunhac` — lưu nhạc vào kho / xoá / xem danh sách. */
+export async function handleLibraryCommand(interaction, ctx) {
+  const link = interaction.options.getString('link');
+  const removeId = interaction.options.getString('xoa');
+  const showList = interaction.options.getBoolean('danhsach') ?? false;
+
+  await interaction.deferReply({ ephemeral: !link });
+
+  const music = ctx.music ?? null;
+  if (!music || !music.library) {
+    await interaction.editReply({ embeds: [buildErrorEmbed('Kho nhạc chưa bật trên bot này.')] });
+    return;
+  }
+
+  if (removeId) {
+    const removed = await music.removeSaved(removeId).catch((error) => {
+      ctx.logger.warning?.(`Kho nhạc: không xoá được ${removeId} (${error?.message ?? error})`);
+      return null;
+    });
+    await interaction.editReply({
+      embeds: [
+        removed
+          ? buildSuccessEmbed(`Đã xoá "${removed.title}" khỏi kho.`)
+          : buildErrorEmbed(`Không tìm thấy bài "${removeId}" trong kho.`),
+      ],
+    });
+    return;
+  }
+
+  if (link) {
+    const parsed = parseMusicUrl(link);
+    if (!parsed.ok) {
+      await interaction.editReply({ embeds: [buildErrorEmbed(parsed.reason)] });
+      return;
+    }
+    await interaction.editReply({
+      embeds: [buildSuccessEmbed('Đang tải và lưu bài này vào kho — chờ em chút nhé…', { title: '💾 Đang lưu' })],
+    });
+    try {
+      const item = await music.saveToLibrary({ url: parsed.url, savedBy: interaction.user.id });
+      const size = item.sizeBytes ? ` · ${(item.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : '';
+      await interaction.editReply({
+        embeds: [
+          buildSuccessEmbed(
+            `Đã lưu: ${item.title}\nMã bài: \`${item.id}\`${size}\nPhát lại bằng: \`/nhac luu:${item.id}\``,
+            { title: '💾 Đã lưu vào kho' },
+          ),
+        ],
+      });
+    } catch (error) {
+      await interaction.editReply({ embeds: [buildErrorEmbed(error?.message ?? String(error))] });
+    }
+    return;
+  }
+
+  const items = music.listSaved({ limit: showList ? 25 : 10 });
+  await interaction.editReply({
+    embeds: [buildSuccessEmbed(buildLibraryText(items), { title: '💾 Kho nhạc đã lưu' })],
+  });
 }
 
 /** `/treothoat` — bật/tắt treo 24/7 trong kênh thoại. */
@@ -912,6 +1101,10 @@ export async function handleInteraction(interaction, ctx) {
       await handleContextMenu(interaction, ctx);
       return;
     }
+    if (interaction.isButton?.() && String(interaction.customId ?? '').startsWith('music:')) {
+      await handleMusicButton(interaction, ctx);
+      return;
+    }
     if (!interaction.isChatInputCommand?.()) return;
 
     switch (interaction.commandName) {
@@ -935,6 +1128,9 @@ export async function handleInteraction(interaction, ctx) {
         return;
       case 'nhac':
         await handleMusicCommand(interaction, ctx);
+        return;
+      case 'luunhac':
+        await handleLibraryCommand(interaction, ctx);
         return;
       case 'ngatketnoi':
         await handleDisconnect(interaction, ctx);

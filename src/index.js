@@ -11,7 +11,16 @@ import { createServer } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ActivityType, Client, Events, GatewayIntentBits, MessageType } from 'discord.js';
+import {
+  ActionRowBuilder,
+  ActivityType,
+  ButtonBuilder,
+  ButtonStyle,
+  Client,
+  Events,
+  GatewayIntentBits,
+  MessageType,
+} from 'discord.js';
 
 import { CONTEXT_MENU_NAME, commandData, handleInteraction } from './commands.js';
 import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from './config.js';
@@ -24,6 +33,7 @@ import { SettingsStore } from './settings.js';
 import { PendingVoiceActions } from './voiceActions.js';
 import { VoiceStay } from './voiceStay.js';
 import { MusicPlayer } from './music.js';
+import { MusicLibrary } from './musicLibrary.js';
 import { checkMediaTools } from './media.js';
 import { AccountStore, StoreError } from './store.js';
 import { VoiceTracker, planVoiceSync } from './voice.js';
@@ -132,7 +142,7 @@ export async function registerSlashCommands({ client, guildId = null, logger = n
 }
 
 /** Số lệnh của bản hiện tại — dùng để phát hiện bot đang chạy code cũ. */
-export const MIN_COMMAND_COUNT = 10;
+export const MIN_COMMAND_COUNT = 11;
 
 // --------------------------------------------------------------------------- //
 // Bot
@@ -165,6 +175,11 @@ export class AccountBot {
         return this.settings?.get('stayChannelId') ?? config.voiceStayChannelId ?? null;
       },
     });
+    // Kho nhạc đã lưu (phát lại không cần tải lại)
+    this.musicLibrary = new MusicLibrary({
+      dir: config.musicLibraryDir,
+      maxItems: config.musicLibraryMax,
+    });
     // Phát nhạc TikTok trong kênh thoại
     this.music = new MusicPlayer({
       client: this.client,
@@ -172,6 +187,7 @@ export class AccountBot {
       config,
       voiceStay: this.voiceStay,
       music: this.music,
+      musicLibrary: this.musicLibrary,
       notify: (type, payload) => this.#onMusicEvent(type, payload),
     });
     this.ctx = {
@@ -184,6 +200,7 @@ export class AccountBot {
       voiceActions: this.voiceActions,
       voiceStay: this.voiceStay,
       music: this.music,
+      musicLibrary: this.musicLibrary,
       logger: this.logger,
     };
     this.#wireEvents();
@@ -292,7 +309,16 @@ export class AccountBot {
       });
     }
     if (!embed) return;
-    await channel.send({ embeds: [embed] }).catch((error) => {
+    const components = [];
+    if (type === 'start') {
+      components.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId('music:stop').setLabel('Dừng').setEmoji('⏹️').setStyle(ButtonStyle.Danger),
+          new ButtonBuilder().setCustomId('music:skip').setLabel('Bỏ bài').setEmoji('⏭️').setStyle(ButtonStyle.Secondary),
+        ),
+      );
+    }
+    await channel.send({ embeds: [embed], components }).catch((error) => {
       this.logger.warning?.(`Nhạc: không gửi được thông báo (${error?.message ?? error}).`);
     });
   }
@@ -450,6 +476,20 @@ export class AccountBot {
         this.ctx.voice = null;
       }
     }
+    if (this.config.musicEnabled) {
+      try {
+        await this.musicLibrary.load();
+        this.logger.info(
+          `Kho nhạc: ${this.musicLibrary.size} bài đã lưu (${this.config.musicLibraryDir})` +
+            ` · tối đa ${this.config.musicLibraryMax} bài`,
+        );
+      } catch (error) {
+        this.logger.error(`Không nạp được kho nhạc: ${error.message} — /luunhac sẽ tạm tắt.`);
+        this.ctx.musicLibrary = null;
+        if (this.music) this.music.library = null;
+      }
+    }
+
     this.logger.info(`Đã nạp ${this.store.size} hồ sơ từ ${this.config.dataPath}`);
     await this.client.login(this.config.token);
     const stayChannel = this.settings?.get('stayChannelId') ?? this.config.voiceStayChannelId ?? null;

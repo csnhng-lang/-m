@@ -170,7 +170,14 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 /nhac bo:true                     # bỏ bài đang phát
 /nhac dung:true                   # dừng nhạc và xoá hàng đợi
 /nhac roi:true                    # dừng nhạc và rời kênh thoại
+/nhac luu:m1abc                   # phát lại một bài đã lưu trong kho
+/luunhac link:https://www.tiktok.com/@user/video/123...   # lưu bài vào kho (không xoá sau khi phát)
+/luunhac                          # xem kho nhạc đã lưu
+/luunhac xoa:m1abc                # xoá một bài khỏi kho
 ```
+
+Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dưới: **⏹ Dừng** và **⏭ Bỏ bài**
+(ai đang ở cùng kênh thoại hoặc có quyền Quản lý server mới bấm được).
 
 ---
 
@@ -203,6 +210,8 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 | `MUSIC_MAX_MINUTES` | `120` | Video dài hơn mức này sẽ bị bỏ qua (mặc định **2 giờ**) |
 | `MUSIC_MAX_QUEUE` | `20` | Số bài tối đa trong hàng đợi |
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
+| `MUSIC_LIBRARY_DIR` | `data/music-library` | Kho nhạc đã lưu (file `.ogg` + danh mục) |
+| `MUSIC_LIBRARY_MAX` | `200` | Số bài tối đa trong kho; vượt thì tự xoá bài cũ nhất |
 | `YTDLP_PATH` | *(trống)* | Đường dẫn `yt-dlp` nếu máy đã có sẵn; trống = bot tự tải lần đầu |
 | `FFMPEG_PATH` | *(trống)* | Đường dẫn `ffmpeg` nếu máy đã có sẵn; trống = dùng binary của npm `ffmpeg-static` |
 | `GITHUB_TOKEN` | *(trống)* | Token GitHub của bạn để tăng hạn mức API (60 → 5.000 req/giờ). Không bắt buộc |
@@ -246,6 +255,19 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 **Cách hoạt động:** `yt-dlp` tải phần audio → `ffmpeg` chuyển sang Ogg/Opus → `@discordjs/voice` phát vào kênh.
 Lần đầu dùng bot **tự tải `yt-dlp` (~40 MB)** về `data/bin/` — không cần cài gì trên panel.
 `ffmpeg` là binary đi kèm npm `ffmpeg-static` (có sẵn sau `npm install`).
+
+### Kho nhạc đã lưu (`/luunhac`)
+
+| Lệnh | Việc |
+|---|---|
+| `/luunhac link:<link TikTok>` | Tải bài và **lưu vào kho** (file Opus nằm trên đĩa) |
+| `/luunhac` | Xem kho (mã bài + tên + thời lượng) |
+| `/luunhac xoa:<mã>` | Xoá bài khỏi kho (xoá cả file) |
+| `/nhac luu:<mã>` | Phát lại bài đã lưu |
+
+Lưu vào kho có lợi: **không phải tải lại** mỗi lần phát (phát gần như tức thì), **không phụ thuộc TikTok**
+(kể cả khi TikTok chặn IP máy chủ), và giữ được bài gốc bị xoá sau này. Mặc định giữ tối đa
+**200 bài** (`MUSIC_LIBRARY_MAX`), vượt thì tự xoá bài cũ nhất.
 
 **Quyền bot cần:** **Connect** + **Speak** ở kênh thoại đó. Không cần quyền Nói nếu chỉ treo 24/7.
 

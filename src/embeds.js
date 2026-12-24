@@ -418,6 +418,8 @@ export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled 
         '`/treothoat tat:true` — tắt treo 24/7 và rời kênh\n' +
         '`/nhac link:<link TikTok>` — phát nhạc trong kênh thoại (có hàng đợi)\n' +
         '`/nhac bo:true` `/nhac dung:true` `/nhac roi:true` — bỏ bài / dừng / rời kênh\n' +
+        '`/luunhac link:<link>` — lưu nhạc vào kho để phát lại nhanh\n' +
+        '`/luunhac` — xem kho nhạc · `/luunhac xoa:<mã>` — xoá · `/nhac luu:<mã>` — phát lại\n' +
         '`/ngatketnoi` `/chuyenkenh` — ngắt kết nối / chuyển người sang kênh thoại khác (kèm lý do)\n' +
         '`/help` — trợ giúp này',
       inline: false,

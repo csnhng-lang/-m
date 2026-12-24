@@ -334,3 +334,73 @@ describe('MusicPlayer — không rời/vào kênh thoại liên tục', () => {
     assert.ok(player.__fake.events.some((event) => event.type === 'queueEnd'));
   });
 });
+
+describe('MusicPlayer — kho nhạc đã lưu', () => {
+  it('phát bài đã lưu thì không tải lại từ TikTok', async () => {
+    const calls = { fetch: 0, download: 0, transcode: 0 };
+    const savedItem = { id: 'abc123', title: 'Bài cũ', duration: 120, uploader: null, sourceUrl: null };
+    const library = { filePath: () => '/data/music-library/bai-cu.ogg' };
+    const player = makePlayer({
+      library,
+      media: {
+        fetchInfo: async () => (calls.fetch++, {}),
+        downloadAudio: async () => (calls.download++, '/tmp/x.mp4'),
+        transcodeToOgg: async () => (calls.transcode++, '/tmp/x.ogg'),
+      },
+    });
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      savedItem,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    assert.deepEqual(calls, { fetch: 0, download: 0, transcode: 0 }, 'không được tải lại');
+    assert.ok(player.__fake.events.some((event) => event.type === 'start'));
+  });
+
+  it('saveToLibrary: tải, chuyển Opus rồi lưu vào kho', async () => {
+    const saved = [];
+    const library = {
+      save: async (input) => {
+        saved.push(input);
+        return { id: 'm1', title: input.title, sizeBytes: 1024, ...input };
+      },
+      filePath: () => '/tmp/x.ogg',
+    };
+    const player = makePlayer({
+      library,
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Ca khúc', duration: 90, uploader: 'ai đó', webpageUrl: 'x' }),
+        downloadAudio: async () => '/tmp/dl.mp4',
+        transcodeToOgg: async () => '/tmp/dl.ogg',
+      },
+    });
+
+    const item = await player.saveToLibrary({ url: 'https://tiktok.com/@a/video/1', savedBy: 'u1' });
+    assert.equal(item.id, 'm1');
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].title, 'Ca khúc');
+    assert.equal(saved[0].duration, 90);
+    assert.equal(saved[0].savedBy, 'u1');
+  });
+
+  it('saveToLibrary từ chối link không phải TikTok và video quá dài', async () => {
+    const library = { save: async () => ({}), filePath: () => '/tmp/x.ogg' };
+    const player = makePlayer({ library });
+    await assert.rejects(player.saveToLibrary({ url: 'https://facebook.com/x' }), /TikTok/);
+
+    const longPlayer = makePlayer({
+      library,
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Dài', duration: 99999, uploader: null, webpageUrl: 'x' }),
+      },
+    });
+    await assert.rejects(
+      longPlayer.saveToLibrary({ url: 'https://tiktok.com/@a/video/1' }),
+      /vượt giới hạn/,
+    );
+  });
+});

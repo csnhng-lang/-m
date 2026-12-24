@@ -12,6 +12,7 @@ import { createReadStream } from 'node:fs';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 
+import { MusicLibrary, formatBytes } from './musicLibrary.js';
 import {
   downloadAudio,
   ensureFfmpeg,
@@ -96,6 +97,7 @@ export class MusicPlayer {
     voiceLib = null,
     voiceStay = null,
     notify = null,
+    library = null,
     media = {},
     timers = { setTimeout, clearTimeout },
   } = {}) {
@@ -104,6 +106,7 @@ export class MusicPlayer {
     this.config = config;
     this.voiceStay = voiceStay;
     this.notify = notify;
+    this.library = library;
     this.timers = timers;
     this.media = {
       ensureYtDlp,
@@ -157,13 +160,14 @@ export class MusicPlayer {
     channelId,
     adapterCreator = null,
     textChannelId = null,
-    url,
+    url = null,
+    savedItem = null,
     requesterId = null,
     requesterName = null,
   }) {
     if (!this.enabled) throw new MusicDisabledError('Tính năng phát nhạc đang tắt (`MUSIC_ENABLED=false`).');
 
-    const parsed = parseMusicUrl(url);
+    const parsed = savedItem ? { ok: true, url: savedItem.sourceUrl ?? null } : parseMusicUrl(url);
     if (!parsed.ok) throw new Error(parsed.reason);
 
     const key = String(guildId);
@@ -191,9 +195,12 @@ export class MusicPlayer {
 
     const track = {
       url: parsed.url,
-      title: null,
-      duration: 0,
-      uploader: null,
+      title: savedItem?.title ?? null,
+      duration: savedItem?.duration ?? 0,
+      uploader: savedItem?.uploader ?? null,
+      localPath: savedItem ? this.library?.filePath(savedItem) ?? null : null,
+      savedId: savedItem?.id ?? null,
+      keepFile: Boolean(savedItem),
       requesterId,
       requesterName,
       textChannelId: textChannelId ?? session.textChannelId,
@@ -210,6 +217,65 @@ export class MusicPlayer {
     const position = session.tracks.length + (session.current ? 1 : 0);
     if (!session.playing) void this.#runQueue(session);
     return { track, position };
+  }
+
+  /** Danh sách bài đã lưu (mới nhất trước). */
+  listSaved({ limit = 20 } = {}) {
+    return this.library?.list({ limit }) ?? [];
+  }
+
+  /** Xoá một bài đã lưu. */
+  async removeSaved(id) {
+    if (!this.library) return null;
+    return this.library.remove(id);
+  }
+
+  /**
+   * Tải một link TikTok và lưu vào kho nhạc (để phát lại nhanh, không cần mạng).
+   * @returns {Promise<object>} bản ghi bài đã lưu
+   */
+  async saveToLibrary({ url, savedBy = null }) {
+    if (!this.enabled) throw new MusicDisabledError('Tính năng phát nhạc đang tắt (`MUSIC_ENABLED=false`).');
+    if (!this.library) throw new Error('Kho nhạc chưa bật.');
+    const parsed = parseMusicUrl(url);
+    if (!parsed.ok) throw new Error(parsed.reason);
+
+    this.#ytdlp ??= await this.media.ensureYtDlp({
+      binDir: path.join(path.dirname(this.musicDir), 'bin'),
+      logger: this.logger,
+    });
+    this.#ffmpeg ??= await this.media.ensureFfmpeg({});
+
+    const info = await this.media.fetchInfo(this.#ytdlp, parsed.url);
+    if (this.maxSeconds > 0 && info.duration > this.maxSeconds) {
+      throw new Error(
+        `Video dài ${formatDuration(info.duration)} — vượt giới hạn ${Math.round(this.maxSeconds / 60)} phút.`,
+      );
+    }
+
+    const base = `lib-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const downloaded = await this.media.downloadAudio(this.#ytdlp, parsed.url, {
+      outDir: this.musicDir,
+      id: base,
+    });
+    const oggPath = path.join(this.musicDir, `${base}.ogg`);
+    try {
+      await this.media.transcodeToOgg(this.#ffmpeg, downloaded, oggPath);
+      const item = await this.library.save({
+        oggPath,
+        title: info.title,
+        uploader: info.uploader,
+        duration: info.duration,
+        sourceUrl: parsed.url,
+        savedBy,
+      });
+      this.logger?.info?.(
+        `Nhạc: đã lưu "${item.title}" (${item.id}, ${formatBytes(item.sizeBytes)}) vào kho.`,
+      );
+      return item;
+    } finally {
+      await this.media.removeQuietly?.(downloaded, oggPath);
+    }
   }
 
   /** Bỏ bài đang phát. */
@@ -259,6 +325,10 @@ export class MusicPlayer {
   }
 
   async #cleanupFiles(session, track = null) {
+    if (track?.keepFile) {
+      track.files = [];
+      return;
+    }
     const files = track
       ? [...(track.files ?? [])]
       : [...session.tracks.flatMap((item) => item.files ?? []), ...(session.current?.files ?? [])];
@@ -371,6 +441,27 @@ export class MusicPlayer {
 
   async #playTrack(session, track) {
     const voice = await this.#lib();
+
+    // Bài đã lưu trong kho => phát file có sẵn, không tải lại.
+    if (track.localPath) {
+      const connection = await this.#ensureVoice(session);
+      session.player ??= voice.createAudioPlayer({
+        behaviors: { noSubscriber: voice.NoSubscriberBehavior.Play },
+      });
+      const resource = voice.createAudioResource(this.media.openStream(track.localPath), {
+        inputType: voice.StreamType.OggOpus,
+      });
+      connection.subscribe(session.player);
+      session.player.play(resource);
+      this.logger?.info?.(`Nhạc: phát bài đã lưu "${track.title}" (${session.guildId}).`);
+      await this.#emit('start', {
+        guildId: session.guildId,
+        textChannelId: track.textChannelId,
+        track,
+        queueLength: session.tracks.length,
+      });
+      return;
+    }
     this.#ytdlp ??= await this.media.ensureYtDlp({ binDir: path.join(path.dirname(this.musicDir), 'bin'), logger: this.logger });
     this.#ffmpeg ??= await this.media.ensureFfmpeg({});
 

@@ -44,3 +44,4 @@ token
 # file tải về lúc chạy (yt-dlp + nhạc tạm)
 data/bin/
 data/music/
+data/music-library/

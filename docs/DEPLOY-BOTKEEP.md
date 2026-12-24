@@ -216,6 +216,8 @@ VOICE_STAY_CHANNEL_ID=
 MUSIC_ENABLED=true
 MUSIC_MAX_MINUTES=120
 MUSIC_MAX_QUEUE=20
+MUSIC_LIBRARY_DIR=data/music-library
+MUSIC_LIBRARY_MAX=200
 THOIGIAN_ALLOWED_IDS=1406151499066900652
 ```
 
@@ -315,6 +317,10 @@ nếu có người cố tình kéo ra, bot sẽ vào lại ngay, có thể lặp
 | Bỏ bài đang phát | `/nhac bo:true` |
 | Dừng và xoá hàng đợi | `/nhac dung:true` |
 | Dừng và rời kênh | `/nhac roi:true` |
+| Dừng nhanh | Bấm nút **⏹ Dừng** ngay dưới thông báo *🎵 Đang phát* (cạnh nút **⏭ Bỏ bài**) |
+| Lưu bài vào kho | `/luunhac link:<link TikTok>` |
+| Xem kho / xoá | `/luunhac` · `/luunhac xoa:<mã>` |
+| Phát lại bài đã lưu | `/nhac luu:<mã>` |
 
 Bot phát **trong kênh đang treo 24/7** nếu đã bật `/treothoat`; nếu chưa thì phát trong kênh thoại
 của người gõ lệnh và tự rời khi hết nhạc.
@@ -326,7 +332,7 @@ của người gõ lệnh và tự rời khi hết nhạc.
 | `ffmpeg` | **Không cần cài** — đi kèm npm `ffmpeg-static` sau `npm install` (binary ~80 MB trong `node_modules`) |
 | `yt-dlp` | **Không cần cài** — lần đầu dùng bot tự tải (~40 MB) về `data/bin/yt-dlp` |
 | Quyền bot | **Connect** + **Speak** ở kênh thoại |
-| Dung lượng | Video ngắn ~1–5 MB; video 2 giờ ~90 MB (file Opus 96 kbps). Xoá ngay sau khi phát. Đặt `MUSIC_DIR` vào vùng bền nếu muốn |
+| Dung lượng | Video ngắn ~1–5 MB; video 2 giờ ~90 MB (file Opus 96 kbps). File tạm xoá ngay sau khi phát. **Kho nhạc thì giữ lại** — mỗi bài ~0,7 MB/phút, tối đa 200 bài (`MUSIC_LIBRARY_MAX`), đặt `MUSIC_LIBRARY_DIR` vào vùng bền để không mất khi redeploy |
 
 Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` trỏ tới một file `yt-dlp` có sẵn
 (ví dụ tải sẵn rồi upload qua File Manager của panel).
