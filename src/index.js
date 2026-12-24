@@ -74,6 +74,67 @@ export function buildIntents(config) {
 }
 
 // --------------------------------------------------------------------------- //
+// Đăng ký lệnh slash
+// --------------------------------------------------------------------------- //
+
+/**
+ * Đăng ký lệnh slash với Discord.
+ *
+ * - Có `guildId`: chỉ đăng ký cho server đó (hiện ngay).
+ * - Không có: đăng ký cho **mọi server bot đang ở** (hiện ngay, không phải chờ Discord),
+ *   đồng thời đẩy bản toàn cục cho những server tham gia sau này.
+ *
+ * @returns {Promise<{count: number, scopes: string[], message: string}>}
+ */
+export async function registerSlashCommands({ client, guildId = null, logger = null, data = null }) {
+  const commands = data ?? commandData();
+  const scopes = [];
+
+  if (guildId) {
+    const guild = await client.guilds.fetch(String(guildId));
+    const count = (await guild.commands.set(commands)).size;
+    scopes.push(`guild ${guildId}`);
+    return {
+      count,
+      scopes,
+      message:
+        `Đã đồng bộ ${count} lệnh vào guild ${guildId}` +
+        (count < MIN_COMMAND_COUNT ? ' — THIẾU LỆNH (bản cũ?): bản mới có 10 lệnh' : ''),
+    };
+  }
+
+  const guilds = [...(client.guilds?.cache?.values?.() ?? [])];
+  let count = commands.length;
+  for (const guild of guilds) {
+    try {
+      count = (await guild.commands.set(commands)).size;
+      scopes.push(guild.name ?? guild.id);
+    } catch (error) {
+      logger?.warning?.(`Không đồng bộ được lệnh cho server ${guild.name ?? guild.id}: ${error.message}`);
+    }
+  }
+
+  // Bản toàn cục cho server tham gia sau này (chậm, nhưng không cần khởi động lại).
+  const globalSet = client.application?.commands?.set?.(commands);
+  if (globalSet?.catch) {
+    globalSet.catch((error) => logger?.warning?.(`Không đồng bộ được lệnh toàn cục: ${error.message}`));
+  }
+
+  const names = guilds.map((guild) => guild.name).filter(Boolean).join(', ') || 'chưa có server nào';
+  return {
+    count,
+    scopes,
+    message:
+      `Đã đồng bộ ${count} lệnh vào ${guilds.length} server (hiện ngay): ${names}` +
+      (count < MIN_COMMAND_COUNT ? ' — THIẾU LỆNH (bản cũ?): bản mới có 10 lệnh' : '') +
+      ' · cũng đã đăng ký bản toàn cục',
+  };
+}
+
+/** Số lệnh của bản hiện tại — dùng để phát hiện bot đang chạy code cũ. */
+export const MIN_COMMAND_COUNT = 10;
+
+// --------------------------------------------------------------------------- //
 // Bot
 // --------------------------------------------------------------------------- //
 export class AccountBot {
@@ -130,6 +191,15 @@ export class AccountBot {
 
   #wireEvents() {
     this.client.once(Events.ClientReady, () => this.#onReady());
+    // Được mời vào server mới => đăng ký lệnh ngay cho server đó.
+    this.client.on(Events.GuildCreate, (guild) => {
+      guild.commands
+        .set(commandData())
+        .then(() => this.logger.info(`Đã đồng bộ lệnh cho server mới: ${guild.name}`))
+        .catch((error) =>
+          this.logger.warning(`Không đồng bộ được lệnh cho ${guild.name}: ${error.message}`),
+        );
+    });
     this.client.on(Events.InteractionCreate, (interaction) => {
       handleInteraction(interaction, this.ctx).catch((error) =>
         this.logger.error(`Lỗi interaction: ${error.stack ?? error}`),
@@ -424,20 +494,12 @@ export class AccountBot {
       this.logger.info('Đang bật PRESENCE INTENT — nhớ bật trong Developer Portal.');
     }
     try {
-      const data = commandData();
-      let count = data.length;
-      if (this.config.guildId) {
-        const guild = await this.client.guilds.fetch(String(this.config.guildId));
-        count = (await guild.commands.set(data)).size;
-      } else {
-        count = (await this.client.application.commands.set(data)).size;
-      }
-      this.logger.info(
-        this.config.guildId
-          ? `Đã đồng bộ ${count} lệnh vào guild ${this.config.guildId}` +
-            (count < 10 ? ' — THIẾU LỆNH (bản cũ?): bản mới có 10 lệnh' : '')
-          : `Đã đồng bộ ${count} lệnh toàn cục (có thể mất tới 1 giờ mới hiện; đặt GUILD_ID để hiện ngay)`,
-      );
+      const result = await registerSlashCommands({
+        client: this.client,
+        guildId: this.config.guildId,
+        logger: this.logger,
+      });
+      this.logger.info(result.message);
     } catch (error) {
       this.logger.error(`Đồng bộ lệnh slash thất bại: ${error.message}`);
     }

@@ -336,7 +336,7 @@ Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` tr�
 | Hiện tượng | Nguyên nhân / cách sửa |
 |---|---|
 | **Sync repo xong mà không thấy lệnh `/nhac`** | Bot **chưa khởi động lại** — Sync chỉ kéo code, phải bấm **Redeploy/Restart**. Sau đó xem log dòng `Đã đồng bộ 10 lệnh vào guild …`; nếu ghi `9 lệnh` là bản cũ vẫn đang chạy. Cuối cùng **thoát hẳn app Discord rồi mở lại** (mobile hay cache menu lệnh) |
-| *Lệnh hiện chậm / mất cả tiếng* | Chưa đặt `GUILD_ID` → lệnh đăng ký toàn cục. Đặt `GUILD_ID` để hiện ngay |
+| *Lệnh hiện chậm / mất cả tiếng* | Bản cũ chỉ đẩy lệnh toàn cục khi thiếu `GUILD_ID`. **Từ bản `23ce3a2+`**: bot đăng ký lệnh cho **mọi server nó đang ở** ngay khi khởi động → hiện ngay, không cần `GUILD_ID` |
 | *TikTok đang chặn IP máy chủ bot…* | TikTok chặn IP datacenter — thử video khác, hoặc chấp nhận là link đó không phát được |
 | *Bot thiếu quyền Kết nối hoặc Nói…* | Cấp **Connect** + **Speak** cho vai trò bot ở kênh thoại |
 | *Video dài … vượt giới hạn 10 phút* | Tăng `MUSIC_MAX_MINUTES` nếu muốn |

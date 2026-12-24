@@ -179,7 +179,7 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `DISCORD_TOKEN` | — | **Bắt buộc.** Token bot |
-| `GUILD_ID` | *(trống)* | ID server để đồng bộ lệnh slash ngay lập tức |
+| `GUILD_ID` | *(trống)* | ID server để đồng bộ lệnh slash ngay lập tức. **Trống cũng được**: bot tự đăng ký lệnh cho mọi server nó đang ở (hiện ngay) + bản toàn cục |
 | `MENTION_TRIGGER` | `bot` | `bot` = phải mention bot rồi mention người; `any` = mention ai cũng trả lời (dễ spam); `off` = chỉ dùng lệnh |
 | `COMMAND_PREFIX` | `!info` | Tiền tố lệnh chữ |
 | `EPHEMERAL` | `false` | `true` = mọi kết quả `/whois` chỉ người gọi thấy |
