@@ -128,7 +128,7 @@ export class MusicPlayer {
   }
 
   get maxSeconds() {
-    return Number(this.config.musicMaxMinutes ?? 10) * 60;
+    return Number(this.config.musicMaxMinutes ?? 120) * 60;
   }
 
   async #lib() {
@@ -369,10 +369,25 @@ export class MusicPlayer {
     }
 
     const base = `${session.guildId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const downloaded = await this.media.downloadAudio(this.#ytdlp, track.url, {
-      outDir: this.musicDir,
-      id: base,
-    });
+    // Video dài tải lâu — nhắc một câu để sếp không tưởng bot treo.
+    const slowTimer = this.timers.setTimeout(() => {
+      void this.#emit('downloading', {
+        guildId: session.guildId,
+        textChannelId: track.textChannelId,
+        track,
+      });
+    }, 20000);
+    slowTimer?.unref?.();
+
+    let downloaded;
+    try {
+      downloaded = await this.media.downloadAudio(this.#ytdlp, track.url, {
+        outDir: this.musicDir,
+        id: base,
+      });
+    } finally {
+      if (slowTimer) this.timers.clearTimeout(slowTimer);
+    }
     track.files.push(downloaded);
 
     const oggPath = path.join(this.musicDir, `${base}.ogg`);

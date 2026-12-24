@@ -81,7 +81,7 @@ function makePlayer(overrides = {}) {
     config: {
       musicEnabled: true,
       musicMaxQueue: 3,
-      musicMaxMinutes: 10,
+      musicMaxMinutes: 120,
       musicDir: 'data/music',
       ...configOverride,
     },
@@ -179,8 +179,32 @@ describe('MusicPlayer', () => {
     );
   });
 
+  it('mặc định cho phép video tới 2 giờ', () => {
+    const player = makePlayer();
+    assert.equal(player.maxSeconds, 7200);
+  });
+
+  it('video 58 phút được chấp nhận với giới hạn 2 giờ', async () => {
+    const player = makePlayer({
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Dài', duration: 3522, uploader: null, webpageUrl: 'x' }),
+      },
+    });
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      textChannelId: '777',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const types = player.__fake.events.map((event) => event.type);
+    assert.ok(types.includes('start'), `phải phát được, sự kiện: ${types.join(',')}`);
+  });
+
   it('bỏ bài quá dài và báo lỗi ra kênh chat', async () => {
     const player = makePlayer({
+      config: { musicMaxMinutes: 10 },
       media: {
         fetchInfo: async () => ({ id: '1', title: 'Dài', duration: 3600, uploader: null, webpageUrl: 'x' }),
       },

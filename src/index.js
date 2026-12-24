@@ -279,6 +279,11 @@ export class AccountBot {
     let embed = null;
     if (type === 'start') {
       embed = buildNowPlayingEmbed(payload.track, { queueLength: payload.queueLength ?? 0 });
+    } else if (type === 'downloading') {
+      embed = buildSuccessEmbed(
+        `Video dài nên tải hơi lâu — bot vẫn đang xử lý "${payload.track?.title ?? 'bài này'}".`,
+        { title: '⏳ Vẫn đang tải nhạc' },
+      );
     } else if (type === 'queueEnd') {
       embed = buildSuccessEmbed('Đã phát hết hàng đợi.', { title: '🎵 Hết nhạc' });
     } else if (type === 'error') {

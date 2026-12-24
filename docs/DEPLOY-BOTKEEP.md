@@ -214,7 +214,7 @@ VOICE_STAY_247=true
 VOICE_STAY_CHANNEL_ID=
 # Phát nhạc TikTok trong kênh thoại
 MUSIC_ENABLED=true
-MUSIC_MAX_MINUTES=10
+MUSIC_MAX_MINUTES=120
 MUSIC_MAX_QUEUE=20
 THOIGIAN_ALLOWED_IDS=1406151499066900652
 ```
@@ -326,7 +326,7 @@ của người gõ lệnh và tự rời khi hết nhạc.
 | `ffmpeg` | **Không cần cài** — đi kèm npm `ffmpeg-static` sau `npm install` (binary ~80 MB trong `node_modules`) |
 | `yt-dlp` | **Không cần cài** — lần đầu dùng bot tự tải (~40 MB) về `data/bin/yt-dlp` |
 | Quyền bot | **Connect** + **Speak** ở kênh thoại |
-| Dung lượng | ~1–5 MB mỗi bài, xoá ngay sau khi phát. Đặt `MUSIC_DIR` vào vùng bền nếu muốn |
+| Dung lượng | Video ngắn ~1–5 MB; video 2 giờ ~90 MB (file Opus 96 kbps). Xoá ngay sau khi phát. Đặt `MUSIC_DIR` vào vùng bền nếu muốn |
 
 Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` trỏ tới một file `yt-dlp` có sẵn
 (ví dụ tải sẵn rồi upload qua File Manager của panel).
@@ -335,11 +335,12 @@ Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` tr�
 
 | Hiện tượng | Nguyên nhân / cách sửa |
 |---|---|
+| **Video dài tải rất lâu / báo "Vẫn đang tải nhạc"** | Bình thường với video 1–2 giờ: bot tải xong mới phát (không stream trực tiếp), chờ 30–90 giây |
 | **Sync repo xong mà không thấy lệnh `/nhac`** | Bot **chưa khởi động lại** — Sync chỉ kéo code, phải bấm **Redeploy/Restart**. Sau đó xem log dòng `Đã đồng bộ 10 lệnh vào guild …`; nếu ghi `9 lệnh` là bản cũ vẫn đang chạy. Cuối cùng **thoát hẳn app Discord rồi mở lại** (mobile hay cache menu lệnh) |
 | *Lệnh hiện chậm / mất cả tiếng* | Bản cũ chỉ đẩy lệnh toàn cục khi thiếu `GUILD_ID`. **Từ bản `23ce3a2+`**: bot đăng ký lệnh cho **mọi server nó đang ở** ngay khi khởi động → hiện ngay, không cần `GUILD_ID` |
 | *TikTok đang chặn IP máy chủ bot…* | TikTok chặn IP datacenter — thử video khác, hoặc chấp nhận là link đó không phát được |
 | *Bot thiếu quyền Kết nối hoặc Nói…* | Cấp **Connect** + **Speak** cho vai trò bot ở kênh thoại |
-| *Video dài … vượt giới hạn 10 phút* | Tăng `MUSIC_MAX_MINUTES` nếu muốn |
+| *Video dài … vượt giới hạn 120 phút* | Mặc định cho phép tới **2 giờ**; muốn hơn thì tăng `MUSIC_MAX_MINUTES` |
 | *Không tìm thấy ffmpeg* | Chạy lại `npm install` trên panel (cần `ffmpeg-static` trong `package.json`) |
 | *Thiếu yt-dlp và không tải được…* | Panel chặn mạng ra ngoài → đặt `YTDLP_PATH` |
 | *Hiện bot chỉ phát nhạc từ link TikTok* | Dán đúng link `tiktok.com`, `vm.tiktok.com`… |

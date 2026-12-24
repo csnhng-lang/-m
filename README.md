@@ -200,7 +200,7 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 | `VOICE_STAY_247` | `true` | Cho phép treo 24/7 trong kênh thoại. `false` = tắt hẳn tính năng |
 | `VOICE_STAY_CHANNEL_ID` | *(trống)* | ID kênh thoại để treo sẵn từ Environment. Đặt bằng `/treothoat` trong Discord thì không cần biến này |
 | `MUSIC_ENABLED` | `true` | Bật tính năng phát nhạc TikTok (`/nhac`) |
-| `MUSIC_MAX_MINUTES` | `10` | Video dài hơn mức này sẽ bị bỏ qua |
+| `MUSIC_MAX_MINUTES` | `120` | Video dài hơn mức này sẽ bị bỏ qua (mặc định **2 giờ**) |
 | `MUSIC_MAX_QUEUE` | `20` | Số bài tối đa trong hàng đợi |
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
 | `YTDLP_PATH` | *(trống)* | Đường dẫn `yt-dlp` nếu máy đã có sẵn; trống = bot tự tải lần đầu |
@@ -237,7 +237,8 @@ Lệnh quản trị (cần quyền **Quản lý server**):
 - Bot phát **trong kênh thoại đang treo 24/7**; nếu chưa bật treo thì phát trong kênh thoại của người gõ lệnh
   và tự rời đi khi hết nhạc.
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
-- Video bị giới hạn **10 phút** (`MUSIC_MAX_MINUTES`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
+- Video bị giới hạn **2 giờ** (`MUSIC_MAX_MINUTES=120`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
+- Video dài tải lâu: quá 20 giây bot nhắn thêm *"Vẫn đang tải nhạc"* để sếp biết nó không treo.
 
 **Cách hoạt động:** `yt-dlp` tải phần audio → `ffmpeg` chuyển sang Ogg/Opus → `@discordjs/voice` phát vào kênh.
 Lần đầu dùng bot **tự tải `yt-dlp` (~40 MB)** về `data/bin/` — không cần cài gì trên panel.

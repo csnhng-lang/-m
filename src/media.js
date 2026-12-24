@@ -178,7 +178,7 @@ export async function fetchInfo(ytdlp, url, { timeoutMs = 90000, runner = runPro
 export async function downloadAudio(
   ytdlp,
   url,
-  { outDir = 'data/music', id = 'track', timeoutMs = 300000, runner = runProcess } = {},
+  { outDir = 'data/music', id = 'track', timeoutMs = 900000, runner = runProcess } = {},
 ) {
   await fsp.mkdir(outDir, { recursive: true });
   const before = new Set(await fsp.readdir(outDir).catch(() => []));
@@ -214,7 +214,7 @@ export async function transcodeToOgg(
   ffmpeg,
   input,
   output,
-  { bitrate = '96k', timeoutMs = 180000, runner = runProcess } = {},
+  { bitrate = '96k', timeoutMs = 900000, runner = runProcess } = {},
 ) {
   const result = await runner(
     ffmpeg,

@@ -214,7 +214,7 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     voiceStayChannelId: getSnowflake(env, 'VOICE_STAY_CHANNEL_ID'),
     // Phát nhạc trong kênh thoại (link TikTok)
     musicEnabled: getBool(env, 'MUSIC_ENABLED', true),
-    musicMaxMinutes: getInt(env, 'MUSIC_MAX_MINUTES', 10),
+    musicMaxMinutes: getInt(env, 'MUSIC_MAX_MINUTES', 120),
     musicMaxQueue: getInt(env, 'MUSIC_MAX_QUEUE', 20),
     musicDir: String(env.MUSIC_DIR ?? 'data/music').trim(),
     voiceNotifyJoin: getBool(env, 'VOICE_NOTIFY_JOIN', true),
