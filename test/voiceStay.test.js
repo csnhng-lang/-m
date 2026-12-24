@@ -186,15 +186,16 @@ describe('VoiceStay', () => {
     lib.connection.emit('stateChange', { status: 'connecting' }, { status: 'ready' });
     lib.connection.emit('stateChange', { status: 'ready' }, { status: 'disconnected' });
     assert.equal(stay.reconnecting, true);
-    assert.equal(timers.pending.length, 1);
-    assert.equal(timers.pending[0].delay, RETRY_DELAYS_MS[0]);
+    const retries = timers.pending.filter((timer) => timer.delay === RETRY_DELAYS_MS[0]);
+    assert.equal(retries.length, 1);
 
     timers.runAll();
     await new Promise((resolve) => setImmediate(resolve));
     clock.advance(6000); // qua grace của lần vào lại
     // Lần vào lại thất bại/mất kết nối tiếp => chờ lâu hơn
     lib.connection.emit('stateChange', { status: 'ready' }, { status: 'disconnected' });
-    assert.equal(timers.pending.at(-1).delay, RETRY_DELAYS_MS[1]);
+    const retries2 = timers.pending.filter((timer) => timer.delay === RETRY_DELAYS_MS[1]);
+    assert.equal(retries2.length, 1, 'lần sau chờ lâu hơn');
   });
 
   it('không hẹn giờ trùng lặp khi mất kết nối nhiều lần', async () => {
@@ -213,7 +214,8 @@ describe('VoiceStay', () => {
     clock.advance(6000);
     lib.connection.emit('stateChange', {}, { status: 'disconnected' });
     lib.connection.emit('stateChange', {}, { status: 'disconnected' });
-    assert.equal(timers.pending.length, 1);
+    const retries = timers.pending.filter((timer) => timer.delay === RETRY_DELAYS_MS[0]);
+    assert.equal(retries.length, 1, 'chỉ một lịch hẹn vào lại');
   });
 
   it('kênh không phải kênh thoại thì báo lỗi', async () => {
@@ -310,32 +312,32 @@ describe('VoiceStay — chống rời/vào liên tục', () => {
     lib.connection.emit('stateChange', {}, { status: 'disconnected' });
     assert.equal(stay.reconnecting, false);
 
-    // hết grace: có hẹn kiểm tra lại (tự chữa lành) nhưng chỉ 1 lần
-    assert.equal(timers.pending.length, 1);
+    // KHÔNG được hẹn "kiểm tra lại" (chính nó từng gây rời/vào liên tục)
+    assert.equal(stay.reconnecting, false);
   });
 
-  it('sau grace, nếu vẫn chưa ở đúng kênh thì vào lại', async () => {
+  it('kết nối kẹt ở "connecting" thì chỉ cảnh báo, KHÔNG vào lại (chống vòng lặp)', async () => {
     const clock = fakeClock();
     const timers = fakeTimers();
     const lib = fakeVoiceLib();
+    const logger = fakeLogger();
     const stay = new VoiceStay({
       client: fakeClient(),
-      logger: fakeLogger(),
+      logger,
       getChannelId: () => 'C1',
       voiceLib: lib,
       timers,
       now: clock.now,
     });
 
+    lib.connection.status = 'connecting'; // kẹt ở connecting (UDP bị chặn)
     await stay.join();
-    await stay.handleSelfMove({ channelId: null, guildId: 'G1' }); // trong grace
-    assert.equal(timers.pending.length, 1);
-
-    stay.joinedChannelId = null; // giả lập đã bị văng thật
-    clock.advance(6000);
-    timers.runAll();
+    clock.advance(31000);
+    timers.runAll(); // chạy watchdog 30 giây
     await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(lib.calls.length, 2, 'hết grace mà vẫn lang thang thì vào lại');
+
+    assert.equal(lib.calls.length, 1, 'không được vào lại');
+    assert.match(logger.lines.join('\n'), /chặn UDP/);
   });
 
   it('gọi join nhiều lần cùng lúc chỉ tạo MỘT kết nối', async () => {

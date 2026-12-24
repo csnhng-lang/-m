@@ -558,7 +558,9 @@ export class AccountBot {
     try {
       const voice = await import('@discordjs/voice');
       const report = voice.generateDependencyReport?.() ?? '';
+      const version = String(report).match(/@discordjs\/voice: ([\d.]+)/)?.[1] ?? '?';
       const missing = [];
+      const dave = /@snazzah\/davey: ([\d.]+)/.exec(report)?.[1] ?? null;
       if (!/libsodium-wrappers: [\d]|sodium-native: [\d]|sodium: [\d]|@noble\/ciphers: [\d]|@stablelib/.test(report)) {
         missing.push('thư viện mã hoá (libsodium-wrappers)');
       }
@@ -568,7 +570,12 @@ export class AccountBot {
       this.logger.info(
         missing.length
           ? `Thoại: THIẾU ${missing.join(' + ')} — nhạc sẽ không phát ra. Chạy lại npm install.`
-          : 'Thoại: đủ thư viện (mã hoá + opus + ffmpeg).',
+          : `Thoại: đủ thư viện (@discordjs/voice ${version} · mã hoá + opus + ffmpeg` +
+            `${
+              dave
+                ? ` · DAVE ${dave})`
+                : ') — THIẾU DAVE (@snazzah/davey): Discord sẽ không cho phát âm thanh!'
+            }`,
       );
     } catch (error) {
       this.logger.warning(`Thoại: không kiểm tra được thư viện (${error?.message ?? error}).`);

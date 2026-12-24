@@ -346,6 +346,8 @@ Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` tr�
 
 | Hiện tượng | Nguyên nhân / cách sửa |
 |---|---|
+| **Bot vẫn vào/ra kênh liên tục (bản trước `DIAG`)** | Nguyên nhân thật: logic "kiểm tra lại" của bot hiểu kết nối ở trạng thái `connecting` là "chưa ở đúng kênh" nên vào lại mỗi 5 giây. **Đã bỏ hẳn** logic đó: giờ bot chỉ vào lại khi Discord báo bot bị kéo ra / chuyển kênh, hoặc kết nối thật sự `disconnected` |
+| **Bot trong kênh nhưng nhạc không phát ra** | Từ 2025 Discord bắt buộc giao thức **DAVE** (mã hoá đầu-cuối). `@discordjs/voice` phải ≥ **0.19.2** + `@snazzah/davey`. Log khởi động ghi `Thoại: đủ thư viện (@discordjs/voice 0.19.2 · … · DAVE 0.1.12)`. Nếu thiếu DAVE → kết nối kẹt ở `connecting`, không phát được âm thanh |
 | **Bot vẫn vào/ra kênh liên tục** | Xem log: `Treo 24/7: trạng thái thoại connecting → disconnected` lặp lại = **mạng thoại UDP bị chặn** ở hosting (hoặc thiếu thư viện). Bot đã có giới hạn: tối đa **3 lần vào kênh/phút**, vượt thì tự nghỉ 5 phút. Kiểm tra dòng `Thoại: đủ thư viện (mã hoá + opus + ffmpeg)` lúc khởi động |
 | **Bot vào/ra kênh thoại liên tục sau khi `/nhac`** | Đã sửa từ bản `SELF_MOVE_GRACE_MS`: bot bỏ qua sự kiện voice do **chính nó** vừa rời kênh cũ (trước đây bị hiểu là "bị kéo ra" nên vào lại mãi). Nếu vẫn gặp: Redeploy bản mới nhất |
 | **Bot bị tắt tiếng (icon mic gạch) dù không ai bấm** | Trước bản này bot tự tắt tiếng khi treo 24/7. Từ bản mới mặc định **không** tắt tiếng: `VOICE_STAY_SELF_MUTE=false`. Sếp nào thích treo im lặng thì đặt `true` |

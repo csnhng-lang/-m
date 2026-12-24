@@ -257,7 +257,8 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
   các bài sau dùng lại kết nối đó. Hết nhạc bot vẫn ở trong kênh (nếu đang treo 24/7) và **giữ mic mở
   nhưng im lặng** cho tới khi khởi động lại hoặc dùng lại `/treothoat`.
 
-**Cách hoạt động:** `yt-dlp` tải phần audio → `ffmpeg` chuyển sang Ogg/Opus → `@discordjs/voice` phát vào kênh.
+**Cách hoạt động:** `yt-dlp` tải phần audio → `ffmpeg` chuyển sang Ogg/Opus → `@discordjs/voice` (kèm
+`@snazzah/davey` cho giao thức DAVE mà Discord bắt buộc từ 2025) phát vào kênh.
 Lần đầu dùng bot **tự tải `yt-dlp` (~40 MB)** về `data/bin/` — không cần cài gì trên panel.
 `ffmpeg` là binary đi kèm npm `ffmpeg-static` (có sẵn sau `npm install`).
 

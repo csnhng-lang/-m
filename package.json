@@ -18,7 +18,7 @@
     "start:panel": "bash start.sh"
   },
   "dependencies": {
-    "@discordjs/voice": "^0.18.0",
+    "@discordjs/voice": "^0.19.2",
     "discord.js": "^14.16.3",
     "libsodium-wrappers": "^0.9.0",
     "opusscript": "^0.0.8"

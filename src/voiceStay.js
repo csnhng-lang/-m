@@ -204,11 +204,8 @@ export class VoiceStay {
           return;
         }
         if (needsRejoin(newState?.status)) {
-          if (this.#withinGrace()) {
-            // Có thể chỉ là kết nối cũ bị thay khi bot tự vào lại — kiểm tra sau, không vào lại ngay.
-            this.#scheduleVerify();
-            return;
-          }
+          // Trong khoảng grace: đây thường là kết nối CŨ bị thay khi bot tự vào lại — bỏ qua.
+          if (this.#withinGrace()) return;
           this.logger?.warning?.(
             `Treo 24/7: mất kết nối kênh thoại (${newState?.status}) — sẽ vào lại.`,
           );
@@ -220,6 +217,25 @@ export class VoiceStay {
       });
 
       this.logger?.info?.(`Treo 24/7: đã vào kênh #${channel.name} (${channel.id}) — ${reasonLabel}.`);
+
+      // Log nhanh trạng thái sau 8 giây để biết kết nối thoại có lên 'ready' không.
+      const probe = this.timers.setTimeout(() => {
+        if (this.#stopping || connection !== this.#connection) return;
+        this.logger?.info?.(`Treo 24/7: trạng thái kết nối thoại sau 8 giây: ${this.status ?? '?'}.`);
+      }, 8000);
+      probe?.unref?.();
+
+      // Nếu sau 30 giây kết nối vẫn chưa 'ready' => mạng thoại (UDP) của hosting có vấn đề.
+      // CHỈ cảnh báo, KHÔNG vào lại (vào lại lúc này chính là nguyên nhân "rời/vào liên tục").
+      const watchdog = this.timers.setTimeout(() => {
+        if (this.#stopping || connection !== this.#connection) return;
+        if (this.status === 'ready') return;
+        this.logger?.warning?.(
+          `Treo 24/7: kết nối thoại vẫn ở trạng thái "${this.status ?? '?'}" sau 30 giây — ` +
+            'có thể hosting chặn UDP của thoại. Bot vẫn ở trong kênh, không vào lại để tránh rời/vào liên tục.',
+        );
+      }, 30000);
+      watchdog?.unref?.();
       return connection;
     } catch (error) {
       this.logger?.error?.(`Treo 24/7: không vào được kênh: ${error?.message ?? error}`);
@@ -244,20 +260,6 @@ export class VoiceStay {
     return this.now() - this.#lastJoinAt < SELF_MOVE_GRACE_MS;
   }
 
-  /** Sau khi hết grace: nếu kết nối không ở kênh mong muốn thì vào lại (tự chữa lành). */
-  #scheduleVerify() {
-    if (this.#stopping || this.#verifyTimer) return;
-    this.#verifyTimer = this.timers.setTimeout(() => {
-      this.#verifyTimer = null;
-      const wanted = this.getChannelId?.();
-      if (this.#stopping || !wanted) return;
-      if (String(this.joinedChannelId ?? '') === String(wanted) && this.status === 'ready') return;
-      this.logger?.info?.('Treo 24/7: kiểm tra lại — chưa ở đúng kênh, vào lại.');
-      void this.join('kiểm tra lại');
-    }, SELF_MOVE_GRACE_MS + 500);
-    this.#verifyTimer?.unref?.();
-  }
-
   /**
    * Gọi khi bot bị kéo ra khỏi kênh hoặc bị chuyển sang kênh khác.
    * @returns {Promise<boolean>} đã xử lý hay chưa
@@ -267,11 +269,8 @@ export class VoiceStay {
     if (!wanted) return false;
     if (String(channelId ?? '') === String(wanted)) return false; // vẫn ở đúng kênh
     if (this.#stopping || this.#joining) return false; // đang tự vào lại — bỏ qua
-    if (this.#withinGrace()) {
-      // Sự kiện do chính bot vừa rời kênh cũ khi vào lại => không vào lại lần nữa.
-      this.#scheduleVerify();
-      return false;
-    }
+    // Sự kiện do chính bot vừa rời kênh cũ khi vào lại => bỏ qua (không vào lại lần nữa).
+    if (this.#withinGrace()) return false;
     if (guildId && this.#connection?.joinConfig?.guildId && String(guildId) !== String(this.#connection.joinConfig.guildId)) {
       return false;
     }

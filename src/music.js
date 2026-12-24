@@ -13,7 +13,7 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 
 import { MusicLibrary, formatBytes } from './musicLibrary.js';
-import { needsRejoin } from './voiceStay.js';
+
 import {
   downloadAudio,
   ensureFfmpeg,
@@ -348,8 +348,8 @@ export class MusicPlayer {
       const existing = this.voiceStay.connection;
       const sameChannel = existing && String(this.voiceStay.joinedChannelId ?? '') === String(stayChannel);
       const status = existing?.state?.status ?? existing?.status ?? 'ready';
-      // Dùng lại cả khi đang 'connecting' — chỉ bỏ khi kết nối đã chết.
-      const ready = existing && !needsRejoin(status);
+      // Dùng lại cả khi đang 'connecting' (Discord đã thấy bot trong kênh) — chỉ bỏ khi kết nối chết.
+      const ready = Boolean(existing) && status !== 'destroyed' && status !== 'disconnected';
       if (sameChannel && ready && this.voiceStay.muted === false) {
         session.usingStay = true;
         return existing;
