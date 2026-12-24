@@ -346,6 +346,7 @@ Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` tr�
 
 | Hiện tượng | Nguyên nhân / cách sửa |
 |---|---|
+| **Bot vẫn vào/ra kênh liên tục** | Xem log: `Treo 24/7: trạng thái thoại connecting → disconnected` lặp lại = **mạng thoại UDP bị chặn** ở hosting (hoặc thiếu thư viện). Bot đã có giới hạn: tối đa **3 lần vào kênh/phút**, vượt thì tự nghỉ 5 phút. Kiểm tra dòng `Thoại: đủ thư viện (mã hoá + opus + ffmpeg)` lúc khởi động |
 | **Bot vào/ra kênh thoại liên tục sau khi `/nhac`** | Đã sửa từ bản `SELF_MOVE_GRACE_MS`: bot bỏ qua sự kiện voice do **chính nó** vừa rời kênh cũ (trước đây bị hiểu là "bị kéo ra" nên vào lại mãi). Nếu vẫn gặp: Redeploy bản mới nhất |
 | **Bot bị tắt tiếng (icon mic gạch) dù không ai bấm** | Trước bản này bot tự tắt tiếng khi treo 24/7. Từ bản mới mặc định **không** tắt tiếng: `VOICE_STAY_SELF_MUTE=false`. Sếp nào thích treo im lặng thì đặt `true` |
 | **Sau khi phát nhạc, mic bot vẫn mở** | Bình thường: bot giữ kết nối để không nhảy ra vào |

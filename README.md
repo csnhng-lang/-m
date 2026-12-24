@@ -250,6 +250,8 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
 - Video bị giới hạn **2 giờ** (`MUSIC_MAX_MINUTES=120`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
 - Video dài tải lâu: quá 20 giây bot nhắn thêm *"Vẫn đang tải nhạc"* để sếp biết nó không treo.
+- Chống "rời/vào liên tục": tối đa **3 lần vào kênh trong 1 phút**, vượt thì bot tự nghỉ **5 phút**
+  và ghi cảnh báo vào log (thường do hosting chặn UDP của thoại).
 - Bot **không bị tắt tiếng** khi treo 24/7 (mặc định `VOICE_STAY_SELF_MUTE=false`) nên phát nhạc được ngay.
 - Bot **không rời/vào kênh liên tục**: nếu đang bật tự-tắt-tiếng, lần đầu phát nhạc bot mở tiếng đúng **một lần**,
   các bài sau dùng lại kết nối đó. Hết nhạc bot vẫn ở trong kênh (nếu đang treo 24/7) và **giữ mic mở

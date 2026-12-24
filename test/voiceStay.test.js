@@ -352,3 +352,62 @@ describe('VoiceStay — chống rời/vào liên tục', () => {
     assert.equal(lib.calls.length, 1);
   });
 });
+
+describe('VoiceStay — giới hạn số lần vào kênh', () => {
+  it('vào lại quá 3 lần trong 1 phút => tạm dừng 5 phút', async () => {
+    const clock = fakeClock();
+    const timers = fakeTimers();
+    const lib = fakeVoiceLib();
+    const logger = fakeLogger();
+    const stay = new VoiceStay({
+      client: fakeClient(),
+      logger,
+      getChannelId: () => 'C1',
+      voiceLib: lib,
+      timers,
+      now: clock.now,
+    });
+
+    await stay.join('lần 1');
+    clock.advance(6000);
+    await stay.join('lần 2');
+    clock.advance(6000);
+    await stay.join('lần 3');
+    clock.advance(6000);
+    assert.equal(lib.calls.length, 3);
+
+    // lần thứ 4 trong cùng 1 phút => bị chặn, KHÔNG tạo kết nối mới
+    await stay.join('lần 4');
+    assert.equal(lib.calls.length, 3, 'lần thứ 4 phải bị chặn');
+    assert.match(logger.lines.join('\n'), /tạm dừng 5 phút/);
+
+    // sau cooldown mới được vào lại
+    clock.advance(300001);
+    await stay.join('sau cooldown');
+    assert.equal(lib.calls.length, 4);
+  });
+
+  it('join({force:true}) bỏ qua giới hạn (dùng cho lệnh của người dùng)', async () => {
+    const clock = fakeClock();
+    const timers = fakeTimers();
+    const lib = fakeVoiceLib();
+    const stay = new VoiceStay({
+      client: fakeClient(),
+      logger: fakeLogger(),
+      getChannelId: () => 'C1',
+      voiceLib: lib,
+      timers,
+      now: clock.now,
+    });
+
+    for (let index = 0; index < 3; index += 1) {
+      await stay.join(`lần ${index}`);
+      clock.advance(6000);
+    }
+    await stay.join('bị chặn');
+    assert.equal(lib.calls.length, 3);
+
+    await stay.join('do người dùng yêu cầu', { force: true });
+    assert.equal(lib.calls.length, 4);
+  });
+});

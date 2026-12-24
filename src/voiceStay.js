@@ -18,6 +18,12 @@ export const VOICE_STAY_VERSION = 2;
  */
 export const SELF_MOVE_GRACE_MS = 5000;
 
+/** Chống "rời/vào liên tục" tuyệt đối: tối đa 3 lần vào kênh trong 60 giây,
+ *  vượt thì tạm dừng 5 phút (tránh việc bot nhảy ra vào mãi khi mạng thoại có sự cố). */
+export const JOIN_RATE_WINDOW_MS = 60000;
+export const JOIN_RATE_LIMIT = 3;
+export const JOIN_COOLDOWN_MS = 300000;
+
 /** Thời gian chờ trước khi thử vào lại (ms), lần cuối lặp lại. */
 export const RETRY_DELAYS_MS = [5000, 10000, 20000, 40000, 60000, 120000];
 
@@ -40,6 +46,8 @@ export class VoiceStay {
   #joining = null;
   #lastJoinAt = 0;
   #verifyTimer = null;
+  #joinHistory = [];
+  #cooldownUntil = 0;
 
   constructor({
     client,
@@ -102,6 +110,27 @@ export class VoiceStay {
    */
   async join(reasonLabel = 'khởi động', options = {}) {
     if (this.#joining) return this.#joining;
+
+    const force = options.force === true;
+    if (!force) {
+      if (this.now() < this.#cooldownUntil) {
+        return this.#connection;
+      }
+      this.#joinHistory = this.#joinHistory.filter((time) => this.now() - time < JOIN_RATE_WINDOW_MS);
+      if (this.#joinHistory.length >= JOIN_RATE_LIMIT) {
+        this.#cooldownUntil = this.now() + JOIN_COOLDOWN_MS;
+        this.logger?.warning?.(
+          `Treo 24/7: đã vào lại ${this.#joinHistory.length} lần trong 1 phút — tạm dừng 5 phút ` +
+            'để không rời/vào kênh liên tục. (Nguyên nhân thường do mạng thoại UDP bị chặn.)',
+        );
+        return this.#connection;
+      }
+    } else {
+      this.#joinHistory = [];
+      this.#cooldownUntil = 0;
+    }
+
+    this.#joinHistory.push(this.now());
     this.#joining = this.#doJoin(reasonLabel, options);
     try {
       return await this.#joining;
@@ -164,6 +193,11 @@ export class VoiceStay {
 
       connection.on?.('stateChange', (oldState, newState) => {
         if (this.#stopping) return;
+        if (oldState?.status !== newState?.status) {
+          this.logger?.info?.(
+            `Treo 24/7: trạng thái thoại ${oldState?.status ?? '?'} → ${newState?.status ?? '?'}.`,
+          );
+        }
         if (newState?.status === 'ready') {
           // Nối lại được => lần sau mất kết nối lại chờ từ đầu.
           this.#attempt = 0;

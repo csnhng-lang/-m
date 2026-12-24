@@ -504,6 +504,7 @@ export class AccountBot {
 
     if (this.config.musicEnabled) {
       void this.#logMediaTools();
+      void this.#logVoiceDependencies();
     }
 
     await this.#syncVoiceStates();
@@ -549,6 +550,28 @@ export class AccountBot {
       this.logger.info(result.message);
     } catch (error) {
       this.logger.error(`Đồng bộ lệnh slash thất bại: ${error.message}`);
+    }
+  }
+
+  /** Log báo cáo thư viện thoại: mã hoá (sodium), opus, ffmpeg — thiếu là nhạc không phát được. */
+  async #logVoiceDependencies() {
+    try {
+      const voice = await import('@discordjs/voice');
+      const report = voice.generateDependencyReport?.() ?? '';
+      const missing = [];
+      if (!/libsodium-wrappers: [\d]|sodium-native: [\d]|sodium: [\d]|@noble\/ciphers: [\d]|@stablelib/.test(report)) {
+        missing.push('thư viện mã hoá (libsodium-wrappers)');
+      }
+      if (/opusscript: not found/.test(report) && /@discordjs\/opus: not found/.test(report)) {
+        missing.push('thư viện opus (opusscript)');
+      }
+      this.logger.info(
+        missing.length
+          ? `Thoại: THIẾU ${missing.join(' + ')} — nhạc sẽ không phát ra. Chạy lại npm install.`
+          : 'Thoại: đủ thư viện (mã hoá + opus + ffmpeg).',
+      );
+    } catch (error) {
+      this.logger.warning(`Thoại: không kiểm tra được thư viện (${error?.message ?? error}).`);
     }
   }
 

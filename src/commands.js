@@ -1081,7 +1081,7 @@ export async function handleStayCommand(interaction, ctx) {
   }
 
   await ctx.settings?.set('stayChannelId', String(channel.id));
-  const connection = await ctx.voiceStay?.join('bật bằng lệnh');
+  const connection = await ctx.voiceStay?.join('bật bằng lệnh', { force: true });
   await interaction.editReply({
     embeds: [
       connection
