@@ -302,6 +302,18 @@ export class AccountBot {
     const channel = await this.client.channels.fetch(String(channelId)).catch(() => null);
     if (!channel || typeof channel.send !== 'function') return;
 
+    // Bài mới bắt đầu => xoá thẻ "đang phát" của bài trước, tránh mỗi bài để lại một thẻ rác.
+    if (type === 'start') await this.#deleteNowPlaying(payload.guildId);
+
+    // Hết hàng đợi => xoá thẻ nhạc sau vài giây (cấu hình được) thay vì để nằm mãi.
+    if (type === 'queueEnd' && this.cardAutoDelete) {
+      await this.#deleteNowPlaying(payload.guildId, {
+        delayMs: Math.max(0, Number(this.config.musicCardDeleteDelaySeconds ?? 10) || 0) * 1000,
+      });
+      this.logger.info?.('Nhạc: đã phát hết hàng đợi — xoá thẻ nhạc.');
+      return;
+    }
+
     let embed = null;
     if (type === 'start') {
       embed = buildNowPlayingEmbed(payload.track, {
@@ -345,6 +357,43 @@ export class AccountBot {
     }
   }
 
+  /** Có tự xoá thẻ nhạc khi hết bài / bị dừng không (mặc định: có). */
+  get cardAutoDelete() {
+    return this.config.musicCardAutoDelete !== false;
+  }
+
+  /**
+   * Xoá thẻ "đang phát" của guild (nếu có).
+   * @param {{delayMs?: number}} options `delayMs` > 0 thì đợi rồi mới xoá.
+   * @returns {Promise<boolean>} đã xoá được hay không
+   */
+  async #deleteNowPlaying(guildId, { delayMs = 0 } = {}) {
+    const key = String(guildId ?? '');
+    const entry = this.nowPlaying.get(key);
+    if (!entry) return false;
+
+    // dừng vòng cập nhật thanh tiến trình trước khi xoá
+    this.#stopNowPlaying(key);
+
+    const remove = async () => {
+      const channel = await this.client.channels.fetch(String(entry.channelId)).catch(() => null);
+      const message = await channel?.messages?.fetch?.(String(entry.messageId)).catch(() => null);
+      if (!message) return false;
+      await message.delete().catch(() => {});
+      return true;
+    };
+
+    if (delayMs > 0) {
+      const timer = setTimeout(() => void remove(), delayMs);
+      timer?.unref?.();
+      // giữ lại tham chiếu để huỷ nếu có bài mới phát trước khi hết giờ
+      this.nowPlaying.set(key, { channelId: entry.channelId, messageId: entry.messageId, timer, pendingDelete: true });
+      return true;
+    }
+
+    return remove();
+  }
+
   /**
    * Cập nhật thanh tiến trình trên thẻ "đang phát" mỗi vài giây.
    *
@@ -368,13 +417,16 @@ export class AccountBot {
   #stopNowPlaying(guildId) {
     const key = String(guildId ?? '');
     const entry = this.nowPlaying.get(key);
-    if (entry?.timer) clearInterval(entry.timer);
+    if (entry?.timer) {
+      clearInterval(entry.timer);
+      clearTimeout(entry.timer);
+    }
     this.nowPlaying.delete(key);
   }
 
   async #refreshNowPlaying(guildId) {
     const entry = this.nowPlaying.get(String(guildId));
-    if (!entry) return;
+    if (!entry || entry.pendingDelete) return;
     const status = this.music?.status?.(guildId);
     if (!status?.current) {
       this.#stopNowPlaying(guildId);

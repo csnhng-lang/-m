@@ -8,6 +8,25 @@ import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from '.
 
 const TOKEN = 'a'.repeat(70);
 
+describe('fromEnv — tự xoá thẻ nhạc', () => {
+  it('mặc định: có tự xoá, chờ 10 giây khi hết hàng đợi', () => {
+    const config = fromEnv({ DISCORD_TOKEN: TOKEN });
+    assert.equal(config.musicCardAutoDelete, true);
+    assert.equal(config.musicCardDeleteDelaySeconds, 10);
+    assert.equal(config.musicNowPlayingRefreshSeconds, 15);
+  });
+
+  it('tắt được bằng MUSIC_CARD_AUTO_DELETE=false', () => {
+    const config = fromEnv({ DISCORD_TOKEN: TOKEN, MUSIC_CARD_AUTO_DELETE: 'false' });
+    assert.equal(config.musicCardAutoDelete, false);
+  });
+
+  it('đổi được số giây chờ (0 = xoá ngay)', () => {
+    const config = fromEnv({ DISCORD_TOKEN: TOKEN, MUSIC_CARD_DELETE_DELAY: '0' });
+    assert.equal(config.musicCardDeleteDelaySeconds, 0);
+  });
+});
+
 describe('fromEnv', () => {
   it('cấu hình tối thiểu', () => {
     const config = fromEnv({ DISCORD_TOKEN: TOKEN });

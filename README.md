@@ -214,6 +214,9 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
 | `MUSIC_LIBRARY_DIR` | `data/music-library` | Kho nhạc đã lưu (file `.ogg` + danh mục) |
 | `MUSIC_LIBRARY_MAX` | `200` | Số bài tối đa trong kho; vượt thì tự xoá bài cũ nhất |
+| `MUSIC_NOWPLAYING_REFRESH` | `15` | Bao nhiêu giây cập nhật thanh tiến trình trên thẻ "đang phát" một lần (`0` = tắt) |
+| `MUSIC_CARD_AUTO_DELETE` | `true` | Tự **xoá thẻ nhạc** khi bài hát kết thúc hoặc bị Dừng (Tạm dừng thì KHÔNG xoá) |
+| `MUSIC_CARD_DELETE_DELAY` | `10` | Hết hàng đợi thì chờ bao nhiêu giây rồi xoá thẻ (`0` = xoá ngay) |
 | `YTDLP_PATH` | *(trống)* | Đường dẫn `yt-dlp` nếu máy đã có sẵn; trống = bot tự tải lần đầu |
 | `FFMPEG_PATH` | *(trống)* | Đường dẫn `ffmpeg` nếu máy đã có sẵn; trống = dùng binary của npm `ffmpeg-static` |
 | `GITHUB_TOKEN` | *(trống)* | Token GitHub của bạn để tăng hạn mức API (60 → 5.000 req/giờ). Không bắt buộc |
@@ -248,6 +251,7 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 - Bot phát **trong kênh thoại đang treo 24/7**; nếu chưa bật treo thì phát trong kênh thoại của người gõ lệnh
   và tự rời đi khi hết nhạc.
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
+- Thẻ "đang phát" **tự xoá** khi bài kết thúc / bị Dừng; phát bài mới thì thẻ cũ cũng bị xoá (tắt bằng `MUSIC_CARD_AUTO_DELETE=false`).
 - Video bị giới hạn **2 giờ** (`MUSIC_MAX_MINUTES=120`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
 - Video dài tải lâu: quá 20 giây bot nhắn thêm *"Vẫn đang tải nhạc"* để sếp biết nó không treo.
 - Chống "rời/vào liên tục": tối đa **3 lần vào kênh trong 1 phút**, vượt thì bot tự nghỉ **5 phút**

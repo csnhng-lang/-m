@@ -1052,17 +1052,23 @@ export async function handleMusicButton(interaction, ctx) {
 
   // mặc định: dừng hẳn
   await music.stop(interaction.guildId);
-  await interaction.message
-    ?.edit?.({
-      embeds: [
-        buildNowPlayingEmbed(status.current ?? { title: 'Đã dừng nhạc' }, {
-          queueLength: 0,
-          state: 'stopped',
-        }),
-      ],
-      components: [buildMusicStoppedButtons()],
-    })
-    .catch(() => {});
+
+  // Dừng hẳn => xoá thẻ nhạc luôn (khác với Tạm dừng: thẻ vẫn còn để bấm Tiếp tục).
+  if (ctx.config?.musicCardAutoDelete !== false) {
+    await interaction.message?.delete?.().catch(() => {});
+  } else {
+    await interaction.message
+      ?.edit?.({
+        embeds: [
+          buildNowPlayingEmbed(status.current ?? { title: 'Đã dừng nhạc' }, {
+            queueLength: 0,
+            state: 'stopped',
+          }),
+        ],
+        components: [buildMusicStoppedButtons()],
+      })
+      .catch(() => {});
+  }
   await interaction.reply({
     embeds: [buildSuccessEmbed('Đã dừng nhạc và xoá hàng đợi.')],
     ephemeral: true,

@@ -33,7 +33,11 @@ function fakeInteraction({ customId = null, options = {}, userInChannel = 'C1' }
       async edit(payload) {
         this.edits.push(payload);
       },
+      async delete() {
+        this.deleted = true;
+      },
       edits: [],
+      deleted: false,
     },
     async reply(payload) {
       replies.push(payload);
@@ -154,10 +158,19 @@ describe('Nút trên thông báo đang phát', () => {
     }
   });
 
-  it('bấm Dừng thì thẻ cũ đổi thành ĐÃ DỪNG và khoá nút', async () => {
+  it('bấm Dừng thì XOÁ thẻ nhạc (không để lại thẻ rác)', async () => {
     const interaction = fakeInteraction({ customId: 'music:stop' });
     const { ctx } = fakeCtx();
     await handleMusicButton(interaction, ctx);
+    assert.equal(interaction.message.deleted, true, 'phải xoá tin nhắn thẻ nhạc');
+    assert.equal(interaction.message.edits.length, 0, 'không sửa thẻ nữa, xoá luôn');
+  });
+
+  it('tắt MUSIC_CARD_AUTO_DELETE thì chỉ đổi thành ĐÃ DỪNG và khoá nút', async () => {
+    const interaction = fakeInteraction({ customId: 'music:stop' });
+    const { ctx } = fakeCtx({ overrides: { config: { musicCardAutoDelete: false } } });
+    await handleMusicButton(interaction, ctx);
+    assert.equal(interaction.message.deleted, false);
     const edited = interaction.message.edits.at(-1);
     assert.match(edited.embeds[0].data.author.name, /ĐÃ DỪNG/);
     for (const button of edited.components[0].components) {

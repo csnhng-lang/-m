@@ -223,7 +223,11 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     musicLibraryDir: String(env.MUSIC_LIBRARY_DIR ?? 'data/music-library').trim(),
     musicLibraryMax: getInt(env, 'MUSIC_LIBRARY_MAX', 200),
     // Bao lâu cập nhật thanh tiến trình trên thẻ "đang phát" (giây). 0 = không tự cập nhật.
-    musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 15),
+    musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 15, { minimum: 0 }),
+    // Tự xoá thẻ nhạc khi bài hát kết thúc / bị dừng (KHÔNG xoá khi tạm dừng)
+    musicCardAutoDelete: getBool(env, 'MUSIC_CARD_AUTO_DELETE', true),
+    // Hết hàng đợi thì chờ bao nhiêu giây rồi xoá thẻ (0 = xoá ngay)
+    musicCardDeleteDelaySeconds: getInt(env, 'MUSIC_CARD_DELETE_DELAY', 10, { minimum: 0 }),
     voiceNotifyJoin: getBool(env, 'VOICE_NOTIFY_JOIN', true),
     voiceNotifyLeave: getBool(env, 'VOICE_NOTIFY_LEAVE', true),
     voiceAllowedIds: getIdList(env, 'THOIGIAN_ALLOWED_IDS', DEFAULT_THOIGIAN_ALLOWED_IDS),
@@ -259,6 +263,8 @@ export function redactConfig(config) {
     musicLibraryDir: config.musicLibraryDir,
     musicLibraryMax: config.musicLibraryMax,
     musicNowPlayingRefreshSeconds: config.musicNowPlayingRefreshSeconds,
+    musicCardAutoDelete: config.musicCardAutoDelete,
+    musicCardDeleteDelaySeconds: config.musicCardDeleteDelaySeconds,
     voiceStayChannelId: config.voiceStayChannelId,
     voiceStaySelfMute: config.voiceStaySelfMute,
     voiceStaySelfDeaf: config.voiceStaySelfDeaf,
