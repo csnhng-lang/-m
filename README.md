@@ -261,6 +261,10 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
   các bài sau dùng lại kết nối đó. Hết nhạc bot vẫn ở trong kênh (nếu đang treo 24/7) và **giữ mic mở
   nhưng im lặng** cho tới khi khởi động lại hoặc dùng lại `/treothoat`.
 
+**Lệnh slash chỉ đăng ký theo từng server** (hiện ngay, không phải chờ Discord) và **không** đăng ký
+bản toàn cục nữa — nếu đăng ký cả hai, Discord sẽ hiện mỗi lệnh **2 lần** trong menu `/`. Server mới
+được mời vào thì bot tự đăng ký lệnh ngay khi vào.
+
 **Cách hoạt động:** `yt-dlp` tải phần audio → `ffmpeg` chuyển sang Ogg/Opus → `@discordjs/voice` (kèm
 `@snazzah/davey` cho giao thức DAVE mà Discord bắt buộc từ 2025) phát vào kênh.
 

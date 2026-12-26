@@ -1,6 +1,6 @@
 /**
- * Test đăng ký lệnh slash: khi không đặt GUILD_ID thì phải đăng ký vào từng server
- * để lệnh hiện NGAY (lệnh toàn cục có thể mất cả tiếng).
+ * Test đăng ký lệnh slash: đăng ký vào từng server để lệnh hiện NGAY, và XOÁ bản toàn cục
+ * (nếu để cả hai thì Discord hiện mỗi lệnh 2 lần).
  */
 
 import assert from 'node:assert/strict';
@@ -26,7 +26,7 @@ function fakeLogger() {
 }
 
 describe('registerSlashCommands', () => {
-  it('không có GUILD_ID => đăng ký vào mọi server đang ở + bản toàn cục', async () => {
+  it('không có GUILD_ID => đăng ký mọi server + XOÁ bản toàn cục (chống trùng lệnh)', async () => {
     const guildA = fakeGuild('Cha mày', '1');
     const guildB = fakeGuild('Server 2', '2');
     const globalCalls = [];
@@ -42,8 +42,11 @@ describe('registerSlashCommands', () => {
     assert.deepEqual(result.scopes, ['Cha mày', 'Server 2']);
     assert.equal(guildA.setCalls.length, 1);
     assert.equal(guildB.setCalls.length, 1);
-    assert.equal(globalCalls.length, 1, 'vẫn phải đẩy bản toàn cục cho server mới');
+    assert.equal(globalCalls.length, 1, 'phải gọi API toàn cục một lần');
+    assert.deepEqual(globalCalls[0], [], 'phải XOÁ sạch lệnh toàn cục, không đăng ký lại');
+    assert.equal(result.globalCleared, true);
     assert.match(result.message, /hiện ngay/);
+    assert.match(result.message, /xoá bản toàn cục/);
     assert.doesNotMatch(result.message, /THIẾU LỆNH/);
   });
 
@@ -87,5 +90,22 @@ describe('registerSlashCommands', () => {
     assert.equal(good.setCalls.length, 1);
     assert.deepEqual(result.scopes, ['Cha mày']);
     assert.ok(logger.lines.some((line) => line.includes('Server lỗi')));
+  });
+});
+
+describe('không còn lệnh trùng', () => {
+  it('mỗi lệnh chỉ đăng ký 1 lần: không vừa guild vừa global', async () => {
+    const guild = fakeGuild('Cha mày', '1');
+    const globalCalls = [];
+    const client = {
+      guilds: { cache: new Map([['1', guild]]) },
+      application: { commands: { set: async (data) => (globalCalls.push(data), new Map()) } },
+    };
+    await registerSlashCommands({ client, logger: fakeLogger(), data: COMMANDS });
+
+    const registeredNames = guild.setCalls.flat().map((command) => command.name);
+    const globalNames = globalCalls.flat().map((command) => command.name);
+    const duplicates = registeredNames.filter((name) => globalNames.includes(name));
+    assert.deepEqual(duplicates, [], 'không được có lệnh nào nằm ở cả 2 phạm vi');
   });
 });

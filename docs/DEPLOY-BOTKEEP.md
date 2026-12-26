@@ -351,6 +351,7 @@ Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` tr�
 
 | Hiện tượng | Nguyên nhân / cách sửa |
 |---|---|
+| **Mỗi lệnh hiện 2 lần trong menu `/`** | Trước đây bot đăng ký lệnh **cả guild lẫn toàn cục** nên Discord hiện 2 bản. Đã sửa: chỉ đăng ký theo từng server (hiện ngay) và **xoá bản toàn cục**. Sau khi Redeploy, nếu vẫn còn bản cũ thì đóng hẳn Discord rồi mở lại (bản toàn cục bị xoá có thể cần vài phút để mọi máy nhận) |
 | **Bot vẫn vào/ra kênh liên tục (bản trước `DIAG`)** | Nguyên nhân thật: logic "kiểm tra lại" của bot hiểu kết nối ở trạng thái `connecting` là "chưa ở đúng kênh" nên vào lại mỗi 5 giây. **Đã bỏ hẳn** logic đó: giờ bot chỉ vào lại khi Discord báo bot bị kéo ra / chuyển kênh, hoặc kết nối thật sự `disconnected` |
 | **`/nhac` xong mà lâu mới có tiếng** | Đã tối ưu: bot phát luôn bằng luồng Opus (không chờ chuyển mã cả bài), vào kênh song song lúc tải, tải sẵn `yt-dlp` khi khởi động. Log `Nhạc: đang phát "…" — chờ 3.2s (tải 2.9s).` cho biết thời gian thật. Nếu vẫn chậm >15 giây thì do mạng máy chủ ra TikTok chậm |
 | **Bot trong kênh nhưng nhạc không phát ra** | Từ 2025 Discord bắt buộc giao thức **DAVE** (mã hoá đầu-cuối). `@discordjs/voice` phải ≥ **0.19.2** + `@snazzah/davey`. Log khởi động ghi `Thoại: đủ thư viện (@discordjs/voice 0.19.2 · … · DAVE 0.1.12)`. Nếu thiếu DAVE → kết nối kẹt ở `connecting`, không phát được âm thanh |
