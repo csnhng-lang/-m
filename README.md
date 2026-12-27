@@ -219,6 +219,7 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `MUSIC_CARD_DELETE_DELAY` | `10` | Hết hàng đợi thì chờ bao nhiêu giây rồi xoá thẻ (`0` = xoá ngay) |
 | `YTDLP_PATH` | *(trống)* | Đường dẫn `yt-dlp` nếu máy đã có sẵn; trống = bot tự tải lần đầu |
 | `FFMPEG_PATH` | *(trống)* | Đường dẫn `ffmpeg` nếu máy đã có sẵn; trống = dùng binary của npm `ffmpeg-static` |
+| `BOT_FORCE_START` | `false` | Bỏ qua khoá tiến trình (chỉ dùng khi panel để lại bot cũ treo mà Kill không được) |
 | `GITHUB_TOKEN` | *(trống)* | Token GitHub của bạn để tăng hạn mức API (60 → 5.000 req/giờ). Không bắt buộc |
 
 ---

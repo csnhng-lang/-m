@@ -964,17 +964,32 @@ export async function main() {
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
   // Chặn chạy 2 tiến trình cùng token (thông báo sẽ bị gửi trùng).
-  const lock = acquireLock(join(dirname(config.dataPath), 'bot.lock'));
+  const lockPath = join(dirname(config.dataPath), 'bot.lock');
+  const lock = acquireLock(lockPath, {
+    // BOT_FORCE_START=true: bỏ qua khoá (dùng khi panel để lại tiến trình treo mà không Kill được).
+    force: String(process.env.BOT_FORCE_START ?? '').toLowerCase() === 'true',
+  });
   if (!lock.ok) {
     logger.error(
       `Đã có tiến trình bot khác đang chạy (PID ${lock.owner?.pid ?? '?'}, từ ${lock.owner?.startedAt ?? '?'}). ` +
         'Chạy 2 tiến trình cùng token sẽ làm thông báo bị gửi trùng và dữ liệu kênh thoại bị lẫn. ' +
-        'Nếu chắc chắn không có bot nào khác: dừng hẳn (Kill) rồi Start lại.',
+        'Cách sửa: bấm KILL (dừng hẳn) rồi START lại, hoặc xoá file data/bot.lock. ' +
+        'Cần chạy chồng bằng được thì đặt biến BOT_FORCE_START=true.',
     );
     return 6;
   }
+  if (lock.tookOver) {
+    logger.warning(
+      `Khoá tiến trình cũ bị treo (PID ${lock.tookOver.pid ?? '?'}, nhịp tim cuối ${lock.tookOver.heartbeatAt ?? lock.tookOver.startedAt ?? '?'}) — đã dọn và tiếp tục chạy.`,
+    );
+  }
   const releaseLock = () => lock.release();
   process.on('exit', releaseLock);
+
+  // Nhịp tim: tiến trình khác đọc file khoá để biết bot này còn sống.
+  const heartbeat = setInterval(() => lock.touch(), 30000);
+  heartbeat?.unref?.();
+  process.on('exit', () => clearInterval(heartbeat));
 
   step(3, 5, 'đăng nhập Discord');
   try {

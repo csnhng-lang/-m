@@ -6,7 +6,7 @@
  * kênh thoại bị ghi lẫn (phiên bị mở bởi tiến trình này, đóng bởi tiến trình kia).
  */
 
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { hostname as currentHostname } from 'node:os';
 import { dirname } from 'node:path';
 import { mkdirSync } from 'node:fs';
@@ -21,6 +21,22 @@ function processAlive(pid) {
   }
 }
 
+/**
+ * Tiến trình đang giữ khoá có phải là bot Node không?
+ *
+ * Chỉ đọc `/proc/<pid>/cmdline` (Linux). Nhờ vậy trước khi "dọn" một tiến trình treo, bot chắc
+ * chắn đó là bot cũ chứ không phải tiến trình khác bị trùng PID.
+ */
+export function looksLikeNodeBot(pid, { readProc = (file) => readFileSync(file, 'utf8') } = {}) {
+  try {
+    const cmdline = readProc(`/proc/${pid}/cmdline`).replace(/\0/g, ' ').trim();
+    if (!cmdline) return false;
+    return /node/i.test(cmdline) || /index\.js/.test(cmdline);
+  } catch {
+    return false;
+  }
+}
+
 function readLock(path) {
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8'));
@@ -32,27 +48,84 @@ function readLock(path) {
 
 /**
  * Thử lấy khoá.
- * @returns {{ok: true, path: string, release: () => void} | {ok: false, owner: object|null}}
+ *
+ * Khoá coi là "treo" (dọn được) khi:
+ * - cùng máy, tiến trình còn sống nhưng **không cập nhật nhịp tim** quá `staleMs`, hoặc
+ * - khoá do máy khác (container cũ) để lại — container đã chết thì khoá vô nghĩa.
+ *
+ * Khi dọn khoá treo, bot gửi SIGTERM cho tiến trình cũ (nếu chắc chắn đó là bot Node) để không
+ * còn 2 bot cùng chạy.
+ *
+ * @returns {{ok: true, path: string, owner: object, tookOver: object|null, release: () => void,
+ *   touch: () => void} | {ok: false, owner: object|null}}
  */
-export function acquireLock(path, { pid = process.pid, hostname = currentHostname(), now = () => new Date() } = {}) {
+export function acquireLock(
+  path,
+  {
+    pid = process.pid,
+    hostname = currentHostname(),
+    now = () => new Date(),
+    staleMs = 120000,
+    force = false,
+    killStale = true,
+    isBot = looksLikeNodeBot,
+    kill = (target, signal) => process.kill(target, signal),
+  } = {},
+) {
   const existing = existsSync(path) ? readLock(path) : null;
+  let tookOver = null;
 
-  if (existing) {
+  if (existing && !force) {
     const sameHost = !existing.hostname || existing.hostname === hostname;
     const alive = existing.pid === pid ? true : sameHost && processAlive(existing.pid);
-    if (sameHost && alive) {
+    const lastBeat = Date.parse(existing.heartbeatAt ?? existing.startedAt ?? 0) || 0;
+    const ageMs = Math.max(0, now().getTime() - lastBeat);
+    const stale = !lastBeat || ageMs > staleMs;
+
+    if (sameHost && alive && !stale) {
       return { ok: false, owner: existing };
     }
+
+    if (sameHost && alive && stale) {
+      // Cùng máy, còn sống nhưng đã lâu không "đập nhịp" => bot cũ bị treo (panel kill hụt).
+      if (killStale && isBot(existing.pid)) {
+        try {
+          kill(existing.pid, 'SIGTERM');
+        } catch {
+          /* không gửi được thì thôi, vẫn tiếp tục dọn khoá */
+        }
+      }
+      tookOver = existing;
+    } else if (!sameHost) {
+      tookOver = existing; // khoá của container cũ
+    }
+  } else if (existing) {
+    tookOver = existing; // ép chạy (BOT_FORCE_START)
   }
 
   mkdirSync(dirname(path), { recursive: true });
-  const payload = { pid, hostname, startedAt: now().toISOString() };
-  writeFileSync(path, `${JSON.stringify(payload)}\n`, 'utf8');
+  const payload = { pid, hostname, startedAt: now().toISOString(), heartbeatAt: now().toISOString() };
+  const write = () => {
+    const tmp = `${path}.tmp`;
+    writeFileSync(tmp, `${JSON.stringify(payload)}\n`, 'utf8');
+    renameSync(tmp, path); // ghi nguyên tử, không để khoá bị cụt khi tiến trình chết giữa lúc ghi
+  };
+  write();
 
   return {
     ok: true,
     path,
     owner: payload,
+    tookOver,
+    /** Cập nhật nhịp tim — tiến trình khác dựa vào đây để biết bot còn sống. */
+    touch() {
+      payload.heartbeatAt = now().toISOString();
+      try {
+        write();
+      } catch {
+        /* đĩa lỗi thì bỏ qua, nhịp tim cũ sẽ khiến lần start sau dọn khoá */
+      }
+    },
     release() {
       const current = readLock(path);
       // Chỉ xoá nếu vẫn là khoá của mình (tránh xoá khoá của tiến trình khác).
