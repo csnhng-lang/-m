@@ -1010,9 +1010,16 @@ export async function main() {
     return 6;
   }
   if (lock.tookOver) {
+    const owner = lock.tookOver;
     logger.warning(
-      `Khoá tiến trình cũ bị treo (PID ${lock.tookOver.pid ?? '?'}, nhịp tim cuối ${lock.tookOver.heartbeatAt ?? lock.tookOver.startedAt ?? '?'}) — đã dọn và tiếp tục chạy.`,
+      `Khoá tiến trình cũ bị treo (PID ${owner.pid ?? '?'}, nhịp tim cuối ${owner.heartbeatAt ?? owner.startedAt ?? '?'}) — đã dọn và tiếp tục chạy.`,
     );
+    if (!lock.killedStale) {
+      logger.warning(
+        'Chưa tắt được bot cũ (khác máy/không đọc được tiến trình). Nếu thấy thông báo bị gửi 2 lần: ' +
+          'bấm KILL trên panel rồi START lại, hoặc xoá file data/bot.lock.',
+      );
+    }
   }
   const releaseLock = () => lock.release();
   process.on('exit', releaseLock);

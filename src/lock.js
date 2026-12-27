@@ -74,6 +74,7 @@ export function acquireLock(
 ) {
   const existing = existsSync(path) ? readLock(path) : null;
   let tookOver = null;
+  let killedStale = false;
 
   if (existing && !force) {
     const sameHost = !existing.hostname || existing.hostname === hostname;
@@ -91,6 +92,7 @@ export function acquireLock(
       if (killStale && isBot(existing.pid)) {
         try {
           kill(existing.pid, 'SIGTERM');
+          killedStale = true;
         } catch {
           /* không gửi được thì thôi, vẫn tiếp tục dọn khoá */
         }
@@ -117,6 +119,7 @@ export function acquireLock(
     path,
     owner: payload,
     tookOver,
+    killedStale,
     /** Cập nhật nhịp tim — tiến trình khác dựa vào đây để biết bot còn sống. */
     touch() {
       payload.heartbeatAt = now().toISOString();

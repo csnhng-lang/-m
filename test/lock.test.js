@@ -96,6 +96,7 @@ describe('acquireLock — dọn khoá treo (bot cũ còn sống nhưng đã đ�
     assert.equal(lock.ok, true, 'phải dọn được khoá treo để bot mới chạy');
     assert.equal(lock.tookOver.pid, process.pid);
     assert.deepEqual(killed, [`${process.pid}:SIGTERM`], 'phải tắt bot cũ để không chạy 2 tiến trình');
+    assert.equal(lock.killedStale, true, 'báo cho log biết đã tắt được bot cũ');
     lock.release();
   });
 
