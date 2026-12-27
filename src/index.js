@@ -93,66 +93,97 @@ export function buildIntents(config) {
 // --------------------------------------------------------------------------- //
 
 /**
+ * Xoá sạch lệnh slash TOÀN CỤC của ứng dụng.
+ *
+ * Vì sao: Discord gộp lệnh guild + lệnh global vào cùng một menu `/`, nên nếu tồn tại cả hai thì
+ * mỗi lệnh hiện **2 lần** (đúng lỗi "mỗi lệnh đều có 1 lệnh giống nhau").
+ *
+ * @returns {Promise<{ok: boolean, left: number|null}>} `left` = số lệnh toàn cục còn lại
+ */
+export async function clearGlobalCommands(
+  client,
+  { logger = null, attempts = 3, delayMs = 2000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {},
+) {
+  const app = client.application ?? (await client.application?.fetch?.().catch(() => null));
+  const registry = app?.commands;
+  if (!registry?.set) {
+    logger?.warning?.('Không truy cập được danh sách lệnh toàn cục để dọn (client.application thiếu).');
+    return { ok: false, left: null };
+  }
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      await registry.set([]);
+    } catch (error) {
+      logger?.warning?.(`Xoá lệnh toàn cục lỗi (lần ${attempt}): ${error.message}`);
+    }
+    // Đọc lại để chắc chắn Discord đã xoá
+    let left = null;
+    try {
+      const list = await registry.fetch?.();
+      if (list?.size !== undefined) left = list.size;
+      else if (Array.isArray(list)) left = list.length;
+    } catch {
+      left = null;
+    }
+    if (left === null) return { ok: true, left: null };
+    if (left === 0) return { ok: true, left: 0 };
+    if (attempt < attempts) await sleep(delayMs);
+  }
+  return { ok: false, left: null };
+}
+
+/**
  * Đăng ký lệnh slash với Discord.
  *
  * - Có `guildId`: chỉ đăng ký cho server đó (hiện ngay).
- * - Không có: đăng ký cho **mọi server bot đang ở** (hiện ngay, không phải chờ Discord) và
- *   **XOÁ bản toàn cục**.
+ * - Không có: đăng ký cho **mọi server bot đang ở** (hiện ngay, không phải chờ Discord).
+ * - Cả hai trường hợp đều **XOÁ bản toàn cục** để không bị trùng lệnh.
  *
- * Vì sao xoá bản toàn cục: Discord gộp lệnh guild + lệnh global vào cùng một danh sách, nên nếu
- * đăng ký cả hai thì mỗi lệnh hiện **2 lần** trong menu `/`. Server mới được mời vào thì bot đăng
- * ký ngay qua sự kiện `guildCreate`, nên không cần bản toàn cục nữa.
+ * Server mới được mời vào thì bot đăng ký ngay qua sự kiện `guildCreate`, nên không cần bản
+ * toàn cục nữa.
  *
- * @returns {Promise<{count: number, scopes: string[], message: string}>}
+ * @returns {Promise<{count: number, scopes: string[], globalCleared: boolean,
+ *   globalLeft: number|null, message: string}>}
  */
 export async function registerSlashCommands({ client, guildId = null, logger = null, data = null }) {
   const commands = data ?? commandData();
   const scopes = [];
+  let count = commands.length;
 
   if (guildId) {
     const guild = await client.guilds.fetch(String(guildId));
-    const count = (await guild.commands.set(commands)).size;
+    count = (await guild.commands.set(commands)).size;
     scopes.push(`guild ${guildId}`);
-    return {
-      count,
-      scopes,
-      message:
-        `Đã đồng bộ ${count} lệnh vào guild ${guildId}` +
-        (count < MIN_COMMAND_COUNT ? ` — THIẾU LỆNH (bản cũ?): bản mới có ${MIN_COMMAND_COUNT} lệnh` : ''),
-    };
-  }
-
-  const guilds = [...(client.guilds?.cache?.values?.() ?? [])];
-  let count = commands.length;
-  for (const guild of guilds) {
-    try {
-      count = (await guild.commands.set(commands)).size;
-      scopes.push(guild.name ?? guild.id);
-    } catch (error) {
-      logger?.warning?.(`Không đồng bộ được lệnh cho server ${guild.name ?? guild.id}: ${error.message}`);
+  } else {
+    const guilds = [...(client.guilds?.cache?.values?.() ?? [])];
+    for (const guild of guilds) {
+      try {
+        count = (await guild.commands.set(commands)).size;
+        scopes.push(guild.name ?? guild.id);
+      } catch (error) {
+        logger?.warning?.(`Không đồng bộ được lệnh cho server ${guild.name ?? guild.id}: ${error.message}`);
+      }
     }
   }
 
-  // XOÁ bản toàn cục: nếu vừa có bản guild vừa có bản global thì Discord hiện mỗi lệnh 2 lần.
-  // Server mới vào được đăng ký riêng ngay ở sự kiện `guildCreate` (xem #wireEvents).
-  let globalCleared = false;
-  try {
-    const cleared = client.application?.commands?.set?.([]);
-    if (cleared?.then) await cleared;
-    globalCleared = Boolean(client.application?.commands?.set);
-  } catch (error) {
-    logger?.warning?.(`Không xoá được lệnh toàn cục (${error.message}) — có thể còn lệnh bị trùng.`);
-  }
+  const global = await clearGlobalCommands(client, { logger });
+  const names = guildId
+    ? `guild ${guildId}`
+    : [...(client.guilds?.cache?.values?.() ?? [])].map((guild) => guild.name).filter(Boolean).join(', ') ||
+      'chưa có server nào';
 
-  const names = guilds.map((guild) => guild.name).filter(Boolean).join(', ') || 'chưa có server nào';
   return {
     count,
     scopes,
-    globalCleared,
+    globalCleared: global.ok,
+    globalLeft: global.left,
     message:
-      `Đã đồng bộ ${count} lệnh vào ${guilds.length} server (hiện ngay): ${names}` +
+      `Đã đồng bộ ${count} lệnh vào ${names} (hiện ngay)` +
       (count < MIN_COMMAND_COUNT ? ` — THIẾU LỆNH (bản cũ?): bản mới có ${MIN_COMMAND_COUNT} lệnh` : '') +
-      (globalCleared ? ' · đã xoá bản toàn cục để không bị trùng lệnh' : ''),
+      (global.ok
+        ? ` · lệnh toàn cục: ${global.left === null ? 'đã xoá' : `${global.left} lệnh còn lại`} (không còn trùng)`
+        : ' · CHƯA XOÁ ĐƯỢC lệnh toàn cục — menu / có thể vẫn bị trùng'),
   };
 }
 

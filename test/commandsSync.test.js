@@ -46,20 +46,54 @@ describe('registerSlashCommands', () => {
     assert.deepEqual(globalCalls[0], [], 'phải XOÁ sạch lệnh toàn cục, không đăng ký lại');
     assert.equal(result.globalCleared, true);
     assert.match(result.message, /hiện ngay/);
-    assert.match(result.message, /xoá bản toàn cục/);
+    assert.match(result.message, /lệnh toàn cục: đã xoá/);
+    assert.match(result.message, /không còn trùng/);
     assert.doesNotMatch(result.message, /THIẾU LỆNH/);
   });
 
-  it('có GUILD_ID => chỉ đăng ký cho server đó', async () => {
+  it('có GUILD_ID => đăng ký server đó VÀ vẫn xoá bản toàn cục', async () => {
     const guild = fakeGuild('Cha mày', '1');
+    const globalCalls = [];
     const client = {
       guilds: { fetch: async () => guild, cache: new Map([['1', guild]]) },
-      application: { commands: { set: async () => new Map() } },
+      application: {
+        commands: {
+          set: async (data) => (globalCalls.push(data), new Map()),
+          fetch: async () => new Map(),
+        },
+      },
     };
     const result = await registerSlashCommands({ client, guildId: '1', logger: fakeLogger(), data: COMMANDS });
     assert.equal(result.count, MIN_COMMAND_COUNT);
     assert.deepEqual(result.scopes, ['guild 1']);
-    assert.match(result.message, /vào guild 1/);
+    assert.match(result.message, /guild 1/);
+    assert.deepEqual(globalCalls[0], [], 'GUILD_ID cũng phải xoá lệnh toàn cục');
+    assert.equal(result.globalLeft, 0);
+  });
+
+  it('xoá global thất bại thì báo rõ trong log (không im lặng)', async () => {
+    const guild = fakeGuild('Cha mày', '1');
+    const client = {
+      guilds: { fetch: async () => guild, cache: new Map([['1', guild]]) },
+      application: {
+        commands: {
+          set: async () => {
+            throw new Error('Missing Access');
+          },
+          fetch: async () => new Map([['a', {}]]),
+        },
+      },
+    };
+    const logger = fakeLogger();
+    const result = await registerSlashCommands({
+      client,
+      guildId: '1',
+      logger,
+      data: COMMANDS,
+    });
+    assert.equal(result.globalCleared, false);
+    assert.match(result.message, /CHƯA XOÁ ĐƯỢC/);
+    assert.ok(logger.lines.some((line) => /toàn cục/.test(line)));
   });
 
   it('cảnh báo khi số lệnh ít hơn bản mới (bot chạy code cũ)', async () => {
