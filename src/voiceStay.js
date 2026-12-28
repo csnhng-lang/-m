@@ -204,8 +204,13 @@ export class VoiceStay {
           return;
         }
         if (needsRejoin(newState?.status)) {
-          // Trong khoảng grace: đây thường là kết nối CŨ bị thay khi bot tự vào lại — bỏ qua.
-          if (this.#withinGrace()) return;
+          if (this.#withinGrace()) {
+            // Trong khoảng grace: thường là kết nối CŨ bị thay khi bot tự vào lại nên KHÔNG vào lại
+            // ngay (đó chính là vòng lặp cũ). Nhưng phải kiểm tra LẠI sau khi grace hết: nếu kết
+            // nối hiện tại vẫn chết thì mới vào lại, tránh bot nằm ngoài kênh mãi.
+            this.#scheduleGraceCheck(connection);
+            return;
+          }
           this.logger?.warning?.(
             `Treo 24/7: mất kết nối kênh thoại (${newState?.status}) — sẽ vào lại.`,
           );
@@ -242,6 +247,29 @@ export class VoiceStay {
       this.#scheduleRejoin();
       return null;
     }
+  }
+
+  /**
+   * Kiểm tra lại sau khi hết grace.
+   *
+   * Chỉ dùng khi có `stateChange` báo mất kết nối **trong** khoảng grace. Lúc đó chưa kết luận
+   * được là bot bị văng thật hay chỉ là kết nối cũ bị thay, nên hẹn xem lại sau 5,5 giây:
+   * - kết nối vẫn là kết nối hiện tại và vẫn `disconnected`/`destroyed` => vào lại;
+   * - đã có kết nối mới hoặc đã `connecting`/`ready` => không làm gì.
+   */
+  #scheduleGraceCheck(connection) {
+    if (this.#stopping || this.#verifyTimer) return;
+    this.#verifyTimer = this.timers.setTimeout(() => {
+      this.#verifyTimer = null;
+      if (this.#stopping) return;
+      if (connection !== this.#connection) return; // đã vào kết nối mới
+      if (!needsRejoin(this.status)) return; // đang connecting/ready => ổn
+      this.logger?.warning?.(
+        `Treo 24/7: kết nối vẫn ở trạng thái "${this.status}" sau khi vào kênh — vào lại.`,
+      );
+      this.#scheduleRejoin();
+    }, SELF_MOVE_GRACE_MS + 500);
+    this.#verifyTimer?.unref?.();
   }
 
   #scheduleRejoin() {

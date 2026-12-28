@@ -316,6 +316,56 @@ describe('VoiceStay — chống rời/vào liên tục', () => {
     assert.equal(stay.reconnecting, false);
   });
 
+  it('mất kết nối ngay trong grace: chỉ kiểm tra lại SAU grace, kết nối chết thật thì vào lại', async () => {
+    const timers = fakeTimers();
+    const clock = fakeClock();
+    const lib = fakeVoiceLib();
+    const stay = new VoiceStay({
+      client: fakeClient(),
+      logger: fakeLogger(),
+      getChannelId: () => 'C1',
+      voiceLib: lib,
+      timers,
+      now: clock.now,
+    });
+    await stay.join();
+
+    // Discord báo mất kết nối ngay sau khi vào (trong grace)
+    lib.connection.emit('stateChange', { status: 'ready' }, { status: 'disconnected' });
+    assert.equal(stay.reconnecting, false, 'không vào lại ngay (tránh vòng lặp cũ)');
+
+    const check = timers.pending.find((timer) => timer.delay === 5500);
+    assert.ok(check, 'phải hẹn kiểm tra lại sau khi hết grace');
+
+    // kết nối vẫn chết => phải vào lại, không nằm ngoài kênh mãi
+    lib.connection.status = 'disconnected';
+    check.fn();
+    assert.equal(stay.reconnecting, true, 'kết nối chết thật thì phải vào lại');
+  });
+
+  it('hết grace mà kết nối đã lên lại "ready" thì KHÔNG vào lại', async () => {
+    const timers = fakeTimers();
+    const clock = fakeClock();
+    const lib = fakeVoiceLib();
+    const stay = new VoiceStay({
+      client: fakeClient(),
+      logger: fakeLogger(),
+      getChannelId: () => 'C1',
+      voiceLib: lib,
+      timers,
+      now: clock.now,
+    });
+    await stay.join();
+
+    lib.connection.emit('stateChange', { status: 'ready' }, { status: 'disconnected' });
+    const check = timers.pending.find((timer) => timer.delay === 5500);
+    lib.connection.status = 'ready'; // Discord tự nối lại được
+    check.fn();
+
+    assert.equal(stay.reconnecting, false, 'đã tự nối lại thì không vào lại');
+    assert.equal(lib.calls.length, 1, 'không tạo kết nối mới');
+  });
+
   it('kết nối kẹt ở "connecting" thì chỉ cảnh báo, KHÔNG vào lại (chống vòng lặp)', async () => {
     const clock = fakeClock();
     const timers = fakeTimers();
