@@ -48,6 +48,7 @@ export class VoiceStay {
   #verifyTimer = null;
   #joinHistory = [];
   #cooldownUntil = 0;
+  #cooldownTimer = null;
 
   constructor({
     client,
@@ -123,6 +124,9 @@ export class VoiceStay {
           `Treo 24/7: đã vào lại ${this.#joinHistory.length} lần trong 1 phút — tạm dừng 5 phút ` +
             'để không rời/vào kênh liên tục. (Nguyên nhân thường do mạng thoại UDP bị chặn.)',
         );
+        // Hết 5 phút thì TỰ thử lại một lần. Không có bước này, nếu Discord không bắn thêm sự kiện
+        // nào thì bot sẽ nằm ngoài kênh mãi (lỗi "bị văng ra, không vào lại").
+        this.#scheduleCooldownRetry();
         return this.#connection;
       }
     } else {
@@ -272,6 +276,23 @@ export class VoiceStay {
     this.#verifyTimer?.unref?.();
   }
 
+  /** Sau khi hết thời gian tạm dừng (chống spam join), tự thử vào lại một lần. */
+  #scheduleCooldownRetry() {
+    if (this.#stopping || this.#cooldownTimer) return;
+    const wait = Math.max(JOIN_COOLDOWN_MS, 1000);
+    this.#cooldownTimer = this.timers.setTimeout(() => {
+      this.#cooldownTimer = null;
+      if (this.#stopping) return;
+      if (!this.getChannelId?.()) return;
+      this.logger?.info?.('Treo 24/7: hết thời gian tạm dừng — thử vào kênh lại.');
+      this.#cooldownUntil = 0;
+      this.#joinHistory = [];
+      this.#attempt = 0;
+      void this.join('hết tạm dừng, vào lại');
+    }, wait);
+    this.#cooldownTimer?.unref?.();
+  }
+
   #scheduleRejoin() {
     if (this.#stopping || this.#timer) return;
     const delay = retryDelay(this.#attempt);
@@ -318,6 +339,10 @@ export class VoiceStay {
     if (this.#verifyTimer) {
       this.timers.clearTimeout(this.#verifyTimer);
       this.#verifyTimer = null;
+    }
+    if (this.#cooldownTimer) {
+      this.timers.clearTimeout(this.#cooldownTimer);
+      this.#cooldownTimer = null;
     }
     this.#connection?.removeAllListeners?.();
     this.#connection?.destroy?.();

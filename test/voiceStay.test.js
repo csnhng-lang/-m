@@ -439,6 +439,38 @@ describe('VoiceStay — giới hạn số lần vào kênh', () => {
     assert.equal(lib.calls.length, 4);
   });
 
+  it('hết 5 phút tạm dừng thì TỰ vào lại (không cần ai bấm)', async () => {
+    const clock = fakeClock();
+    const timers = fakeTimers();
+    const lib = fakeVoiceLib();
+    const logger = fakeLogger();
+    const stay = new VoiceStay({
+      client: fakeClient(),
+      logger,
+      getChannelId: () => 'C1',
+      voiceLib: lib,
+      timers,
+      now: clock.now,
+    });
+
+    for (const label of ['lần 1', 'lần 2', 'lần 3']) {
+      await stay.join(label);
+      clock.advance(6000);
+    }
+    await stay.join('lần 4'); // bị chặn => hẹn tự thử lại
+    assert.equal(lib.calls.length, 3);
+
+    const retry = timers.pending.find((timer) => timer.delay === 300000);
+    assert.ok(retry, 'phải có hẹn giờ tự vào lại sau khi hết tạm dừng');
+
+    clock.advance(300001);
+    retry.fn();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.equal(lib.calls.length, 4, 'phải tự vào lại sau khi hết tạm dừng');
+    assert.match(logger.lines.join('\n'), /hết thời gian tạm dừng/);
+  });
+
   it('join({force:true}) bỏ qua giới hạn (dùng cho lệnh của người dùng)', async () => {
     const clock = fakeClock();
     const timers = fakeTimers();
