@@ -443,6 +443,12 @@ export class AccountBot {
       );
       if (sent) {
         fromAnchor = true;
+        // Lấy mã tin nhắn thật: hết hạn token tương tác (15 phút) thì còn dùng để sửa tiếp,
+        // nhờ vậy thanh tiến trình của bài dài không bị đứng.
+        if (!sent.id && typeof anchor.fetchReply === 'function') {
+          const fetched = await anchor.fetchReply().catch(() => null);
+          if (fetched?.id) sent.id = fetched.id;
+        }
         this.logger.info?.(
           `Nhạc: đã biến tin nhắn /nhac thành thẻ điều khiển (tin nhắn ${sent.id ?? anchor.id ?? '?'}).`,
         );

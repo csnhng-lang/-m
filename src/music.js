@@ -319,10 +319,12 @@ export class MusicPlayer {
    */
   #positionOf(session) {
     const base = Number(session.offsetSeconds) || 0;
-    if (!session.startedAt || session.paused) return base;
+    const duration = Number(session.current?.duration) || 0;
+    const clamp = (value) => (duration > 0 ? Math.min(value, duration) : value);
+    if (!session.startedAt || session.paused) return clamp(base);
     const playedMs = Number(session.player?.state?.playbackDuration) || 0;
-    if (playedMs > 0) return base + playedMs / 1000;
-    return base + (Date.now() - session.startedAt) / 1000;
+    if (playedMs > 0) return clamp(base + playedMs / 1000);
+    return clamp(base + (Date.now() - session.startedAt) / 1000);
   }
 
   /**

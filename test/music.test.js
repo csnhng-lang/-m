@@ -565,6 +565,70 @@ describe('MusicPlayer — tốc độ bắt nhạc', () => {
   });
 });
 
+describe('MusicPlayer — thanh tiến trình chạy đúng theo thời lượng bài', () => {
+  function timedPlayer({ duration = 200 } = {}) {
+    const voiceLib = fakeVoiceLib();
+    const audio = {
+      on: () => {},
+      off: () => {},
+      play: () => {},
+      stop: () => {},
+      pause() {},
+      unpause() {},
+      state: { status: 'playing', playbackDuration: 0 },
+    };
+    voiceLib.createAudioPlayer = () => audio;
+    const player = makePlayer({
+      voiceLib,
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Bài test', duration, uploader: null, webpageUrl: 'x' }),
+        openOpusStream: () => ({ stream: { fake: 'opus', destroy: () => {} }, kill: () => {} }),
+      },
+    });
+    return { player, audio };
+  }
+
+  async function start(player) {
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/9',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  }
+
+  it('bài 200 giây: 0s → 0%, 50s → 25%, 150s → 75%, hết bài → 100%', async () => {
+    const { player, audio } = timedPlayer({ duration: 200 });
+    await start(player);
+
+    const ratioAt = (playedSeconds) => {
+      audio.state.playbackDuration = playedSeconds * 1000;
+      return player.position(GUILD) / 200;
+    };
+
+    assert.ok(ratioAt(0) < 0.001, 'lúc bắt đầu thanh gần như rỗng');
+    assert.ok(Math.abs(ratioAt(50) - 0.25) < 0.001, '50 giây = 1/4 bài');
+    assert.ok(Math.abs(ratioAt(150) - 0.75) < 0.001, '150 giây = 3/4 bài');
+    assert.ok(Math.abs(ratioAt(200) - 1) < 0.001, 'hết bài = 100%');
+  });
+
+  it('âm thanh báo chậm hơn đồng hồ thì thanh theo âm thanh (không chạy vượt bài)', async () => {
+    const { player, audio } = timedPlayer({ duration: 200 });
+    await start(player);
+    audio.state.playbackDuration = 12000; // máy đã phát 12 giây
+    const position = player.position(GUILD);
+    assert.ok(Math.abs(position - 12) < 1.5, `phải theo âm thanh (~12s), nhận ${position}`);
+  });
+
+  it('không bao giờ vượt quá thời lượng bài', async () => {
+    const { player, audio } = timedPlayer({ duration: 60 });
+    await start(player);
+    audio.state.playbackDuration = 999000; // báo sai/ảo
+    assert.ok(player.position(GUILD) <= 60, 'kẹp ở 100% thay vì vượt');
+  });
+});
+
 describe('MusicPlayer — tua bài (thanh tiến trình)', () => {
   it('không có bài nào thì seek trả về null', async () => {
     const player = makePlayer();
