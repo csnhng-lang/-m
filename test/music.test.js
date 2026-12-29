@@ -612,6 +612,41 @@ describe('MusicPlayer — tua bài (thanh tiến trình)', () => {
     assert.equal(player.status(GUILD).current.title, 'Bài test');
   });
 
+  it('vị trí lấy theo âm thanh ĐÃ PHÁT (playbackDuration), không phải đồng hồ', async () => {
+    const voiceLib = fakeVoiceLib();
+    voiceLib.createAudioPlayer = () => ({
+      on: () => {},
+      off: () => {},
+      play: () => {},
+      stop: () => {},
+      pause() {},
+      unpause() {},
+      // thư viện voice báo đã phát 42,5 giây
+      state: { status: 'playing', playbackDuration: 42500 },
+    });
+    const player = makePlayer({
+      voiceLib,
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Bài test', duration: 300, uploader: null, webpageUrl: 'x' }),
+        openOpusStream: () => ({ stream: { fake: 'opus', destroy: () => {} }, kill: () => {} }),
+      },
+    });
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/8',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    const position = player.position(GUILD);
+    assert.ok(
+      Math.abs(position - 42.5) < 2,
+      `vị trí phải theo âm thanh thật (~42,5s), nhận được ${position}`,
+    );
+  });
+
   it('tua quá thời lượng thì kẹp lại trước điểm kết thúc', async () => {
     const voiceLib = fakeVoiceLib();
     voiceLib.createAudioPlayer = () => ({ on: () => {}, off: () => {}, play: () => {}, stop: () => {}, pause: () => {}, unpause: () => {} });

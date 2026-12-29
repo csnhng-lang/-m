@@ -13,10 +13,12 @@ import { fileURLToPath } from 'node:url';
 
 import {
   ActivityType,
+  AttachmentBuilder,
   Client,
   Events,
   GatewayIntentBits,
   MessageType,
+  PermissionFlagsBits,
 } from 'discord.js';
 
 import { CONTEXT_MENU_NAME, commandData, handleInteraction } from './commands.js';
@@ -40,6 +42,7 @@ import { VoiceStay } from './voiceStay.js';
 import { MusicPlayer } from './music.js';
 import { MusicCardAnchors, deleteCardReply, editCardReply } from './musicCard.js';
 import { sendWithFallback } from './musicNotify.js';
+import { renderProgressBarPng } from './progressImage.js';
 import { MusicLibrary } from './musicLibrary.js';
 import { checkMediaTools, ensureYtDlp } from './media.js';
 import { AccountStore, StoreError } from './store.js';
@@ -375,11 +378,19 @@ export class AccountBot {
     }
 
     let embed = null;
+    let cardAttachment = null;
+    let cardChannelName = null;
     if (type === 'start') {
+      cardChannelName = await this.#voiceChannelName(payload.voiceChannelId);
+      // Thanh tiến trình vẽ bằng ảnh (mịn như thanh phát thật) nếu bot có quyền đính kèm ảnh.
+      cardAttachment = this.#canAttach(channel)
+        ? this.#progressAttachment(0, payload.track?.duration ?? 0)
+        : null;
       embed = buildNowPlayingEmbed(payload.track, {
         queueLength: payload.queueLength ?? 0,
-        channelName: await this.#voiceChannelName(payload.voiceChannelId),
+        channelName: cardChannelName,
         paused: this.music?.isPaused?.(payload.guildId) ?? false,
+        barImage: cardAttachment ? 'bar.png' : null,
       });
     } else if (type === 'downloading') {
       embed = buildSuccessEmbed(
@@ -412,8 +423,13 @@ export class AccountBot {
     // Tin đó chắc chắn đã hiện (sếp vừa thấy), nên không phụ thuộc việc gửi tin mới có thành công.
     let sent = null;
     let fromAnchor = false;
+    const cardFiles = cardAttachment ? [cardAttachment] : [];
     if (type === 'start' && anchor) {
-      sent = await editCardReply(anchor, { embeds: [embed], components }, { logger: this.logger });
+      sent = await editCardReply(
+        anchor,
+        { embeds: [embed], components, files: cardFiles },
+        { logger: this.logger },
+      );
       if (sent) {
         fromAnchor = true;
         this.logger.info?.(
@@ -422,10 +438,33 @@ export class AccountBot {
       }
     }
 
+    if (!sent && cardAttachment) {
+      // Gửi kèm ảnh thanh tiến trình; Discord từ chối (thiếu quyền) thì lát nữa gửi bản không ảnh.
+      sent = await channel
+        .send({ embeds: [embed], components, files: cardFiles })
+        .catch((error) => {
+          this.logger.warning?.(
+            `Nhạc: không gửi được thẻ kèm thanh tiến trình (${error?.code ? `${error.code}: ` : ''}${
+              error?.message ?? error
+            }) — chuyển sang thẻ chỉ có chữ.`,
+          );
+          return null;
+        });
+    }
+
     if (!sent) {
+      // Không có ảnh => vẽ thanh bằng ký tự để vẫn thấy tiến trình.
+      const plainEmbed =
+        type === 'start'
+          ? buildNowPlayingEmbed(payload.track, {
+              queueLength: payload.queueLength ?? 0,
+              channelName: cardChannelName,
+              paused: this.music?.isPaused?.(payload.guildId) ?? false,
+            })
+          : embed;
       sent = await sendWithFallback(
         channel,
-        { embeds: [embed], components, content: plainText },
+        { embeds: [plainEmbed], components, content: plainText },
         { logger: this.logger, label: `thẻ "${type}"` },
       );
     }
@@ -536,6 +575,11 @@ export class AccountBot {
 
     const paused = this.music.isPaused?.(guildId) ?? false;
     const position = this.music.position?.(guildId) ?? 0;
+    const duration = status.current?.duration ?? 0;
+    const cardChannel = await this.client.channels.fetch(String(entry.channelId)).catch(() => null);
+    const attachment = this.#canAttach(cardChannel)
+      ? this.#progressAttachment(position, duration)
+      : null;
     const payload = {
       embeds: [
         buildNowPlayingEmbed(status.current, {
@@ -543,12 +587,14 @@ export class AccountBot {
           channelName: await this.#voiceChannelName(status.channelId),
           paused,
           position,
+          barImage: attachment ? 'bar.png' : null,
         }),
       ],
       components: [
-        buildMusicButtons({ paused, position, duration: status.current?.duration ?? 0 }),
-        buildMusicSeekMenu({ duration: status.current?.duration ?? 0, position }),
+        buildMusicButtons({ paused, position, duration }),
+        buildMusicSeekMenu({ duration, position }),
       ],
+      ...(attachment ? { files: [attachment] } : {}),
     };
 
     // Thẻ chính là tin nhắn /nhac => sửa qua tương tác, không cần quyền đọc lịch sử kênh.
@@ -569,13 +615,37 @@ export class AccountBot {
       }
     }
 
-    const channel = await this.client.channels.fetch(String(entry.channelId)).catch(() => null);
-    const message = await channel?.messages?.fetch?.(String(entry.messageId)).catch(() => null);
+    const message = await cardChannel?.messages?.fetch?.(String(entry.messageId)).catch(() => null);
     if (!message) {
       this.#stopNowPlaying(guildId);
       return;
     }
     await message.edit(payload).catch(() => this.#stopNowPlaying(guildId));
+  }
+
+  /**
+   * Vẽ thanh tiến trình thành ảnh PNG để đính vào thẻ nhạc.
+   * Ảnh rộng 640 điểm ảnh nên thanh nhích rất mịn, giống thanh phát của trình video thật.
+   */
+  #progressAttachment(position, duration) {
+    try {
+      const { png } = renderProgressBarPng(position, duration);
+      return new AttachmentBuilder(png, { name: 'bar.png' });
+    } catch (error) {
+      this.logger.warning?.(`Nhạc: không vẽ được thanh tiến trình (${error?.message ?? error}).`);
+      return null;
+    }
+  }
+
+  /** Bot có quyền đính kèm ảnh ở kênh này không (thiếu thì dùng thanh ký tự). */
+  #canAttach(channel) {
+    try {
+      const permissions = channel?.permissionsFor?.(this.client.user);
+      if (!permissions?.has) return false;
+      return permissions.has(PermissionFlagsBits.AttachFiles);
+    } catch {
+      return false;
+    }
   }
 
   /** Lấy tên kênh thoại để in lên thẻ nhạc ("ĐANG PHÁT · nhac-chill"). */

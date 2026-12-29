@@ -95,6 +95,8 @@ Lưu ý quan trọng khi Sync:
   clone lại từ đầu, hoặc tạo file trống đó rồi Sync lại.
 - Muốn kiểm tra nhanh panel đã chạy bản mới: gõ `/nhac <link>`; tin nhắn trả lời phải là
   **"Đang lấy nhạc — … kèm thẻ có nút Tạm dừng / Tua / Bỏ bài"**.
+- Thanh tiến trình được vẽ thành **ảnh** (nhích mịn như thanh phát thật) nên bot cần quyền
+  **Attach Files** ở kênh chat; thiếu thì tự chuyển sang thanh ký tự `▰▰🔘▱▱` (log ghi rõ).
 
 ## 4. Đừng quên phía Discord
 

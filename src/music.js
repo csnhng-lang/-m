@@ -310,9 +310,18 @@ export class MusicPlayer {
     return this.#positionOf(session);
   }
 
+  /**
+   * Vị trí đang phát (giây).
+   *
+   * Ưu tiên `player.state.playbackDuration` — số giây **âm thanh đã thực sự phát** do thư viện
+   * voice đếm. Đồng hồ treo tường chỉ là phương án dự phòng: nó tính cả lúc mạng/ffmpeg còn đang
+   * đệm nên thanh tiến trình chạy nhanh hơn bài hát, càng về sau càng lệch.
+   */
   #positionOf(session) {
     const base = Number(session.offsetSeconds) || 0;
     if (!session.startedAt || session.paused) return base;
+    const playedMs = Number(session.player?.state?.playbackDuration) || 0;
+    if (playedMs > 0) return base + playedMs / 1000;
     return base + (Date.now() - session.startedAt) / 1000;
   }
 

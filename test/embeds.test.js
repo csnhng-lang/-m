@@ -294,6 +294,13 @@ describe('thẻ nhạc "đang phát"', () => {
     );
   });
 
+  it('có ảnh thanh tiến trình thì gắn ảnh và bỏ thanh ký tự', () => {
+    const data = buildNowPlayingEmbed(TRACK, { position: 10, barImage: 'bar.png' }).data;
+    assert.equal(data.image.url, 'attachment://bar.png', 'gắn ảnh làm thanh phát');
+    assert.doesNotMatch(data.description, /▱/, 'không vẽ thêm thanh ký tự nữa');
+    assert.match(data.description, /0:10/);
+  });
+
   it('tạm dừng thì đổi tiêu đề thẻ', () => {
     const data = buildNowPlayingEmbed(TRACK, { paused: true }).data;
     assert.match(data.author.name, /TẠM DỪNG/);

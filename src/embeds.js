@@ -398,7 +398,14 @@ export function buildProgressBar(position, duration, { segments = PROGRESS_SEGME
  */
 export function buildNowPlayingEmbed(
   track,
-  { queueLength = 0, channelName = null, state = null, paused = false, position = 0 } = {},
+  {
+    queueLength = 0,
+    channelName = null,
+    state = null,
+    paused = false,
+    position = 0,
+    barImage = null,
+  } = {},
 ) {
   const name = plainText(track.title ?? 'Không rõ tên', 200);
   const url = typeof track.url === 'string' && /^https?:\/\//i.test(track.url) ? track.url : null;
@@ -432,7 +439,8 @@ export function buildNowPlayingEmbed(
   chips.push(duration ? `⏱ **${formatClock(duration)}**` : '⏱ **--:--**');
   lines.push(chips.join('   ·   '));
   lines.push('');
-  lines.push(buildProgressBar(position, duration));
+  // Có ảnh thanh tiến trình thì không vẽ thanh ký tự nữa (tránh 2 thanh trùng nhau).
+  if (!barImage) lines.push(buildProgressBar(position, duration));
   lines.push(
     `\`${formatClock(position)}\`  ⎯  \`${duration ? formatClock(duration) : '--:--'}\``,
   );
@@ -443,6 +451,8 @@ export function buildNowPlayingEmbed(
     ? track.thumbnail
     : null;
   if (thumb) embed.setThumbnail(thumb);
+
+  if (barImage) embed.setImage(`attachment://${barImage}`);
 
   embed.setFooter({ text: 'Bot nhạc' });
   embed.setTimestamp(new Date());

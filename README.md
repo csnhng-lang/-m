@@ -253,9 +253,12 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 - Bot phát **trong kênh thoại đang treo 24/7**; nếu chưa bật treo thì phát trong kênh thoại của người gõ lệnh
   và tự rời đi khi hết nhạc.
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
-- **Thanh tiến trình "chạy" thật**: Discord không có thanh kéo như trình phát video, nên bot sửa lại
-  thẻ mỗi **5 giây** (`MUSIC_NOWPLAYING_REFRESH`) — thanh `▰▰▰▰🔘▱▱…` nhích dần và mốc thời gian
-  `0:42 ⎯ 2:39:42` chạy theo. Bài dài (quá 15 phút) thanh vẫn chạy tiếp, không bị đứng.
+- **Thanh tiến trình chạy theo đúng bài hát**: bot vẽ thanh thành **ảnh PNG** rộng 640 điểm ảnh rồi
+  cập nhật mỗi **5 giây** (`MUSIC_NOWPLAYING_REFRESH`) — thanh nhích rất mịn như thanh phát của trình
+  video thật, kèm mốc `0:42 ⎯ 2:39:42`. Vị trí lấy từ `playbackDuration` (số giây **âm thanh đã phát
+  thật** do thư viện voice đếm), không phải đồng hồ treo tường, nên không bị chạy nhanh hơn bài.
+  Cần quyền **Attach Files**; thiếu quyền đó bot tự quay về thanh ký tự `▰▰🔘▱▱` (vẫn chạy).
+  Bài dài (quá 15 phút) thanh vẫn chạy tiếp, không bị đứng.
 - **Thẻ điều khiển** (nút Tạm dừng / Tua / Bỏ bài + thanh tiến trình) nằm ngay trên **tin nhắn bot trả lời
   lệnh `/nhac`**: khi có tiếng, bot sửa chính tin "Đã nhận link" đó thành thẻ — nên thẻ **luôn hiện**, không
   phụ thuộc việc gửi tin mới. Nếu không sửa được tin cũ, bot gửi tin mới; nếu kênh chặn nút thì gửi bản
