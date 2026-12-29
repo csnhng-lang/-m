@@ -215,7 +215,7 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
 | `MUSIC_LIBRARY_DIR` | `data/music-library` | Kho nhạc đã lưu (file `.ogg` + danh mục) |
 | `MUSIC_LIBRARY_MAX` | `200` | Số bài tối đa trong kho; vượt thì tự xoá bài cũ nhất |
-| `MUSIC_NOWPLAYING_REFRESH` | `15` | Bao nhiêu giây cập nhật thanh tiến trình trên thẻ "đang phát" một lần (`0` = tắt) |
+| `MUSIC_NOWPLAYING_REFRESH` | `5` | Bao nhiêu giây cập nhật thanh tiến trình một lần — **5 giây** thì thanh nhích đều như đang chạy (nhanh nhất là 3, chậm nhất tuỳ sếp; `0` = tắt) |
 | `MUSIC_CARD_AUTO_DELETE` | `true` | Tự **xoá thẻ nhạc** khi bài hát kết thúc hoặc bị Dừng (Tạm dừng thì KHÔNG xoá) |
 | `MUSIC_CARD_DELETE_DELAY` | `10` | Hết hàng đợi thì chờ bao nhiêu giây rồi xoá thẻ (`0` = xoá ngay) |
 | `YTDLP_PATH` | *(trống)* | Đường dẫn `yt-dlp` nếu máy đã có sẵn; trống = bot tự tải lần đầu |
@@ -253,6 +253,9 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 - Bot phát **trong kênh thoại đang treo 24/7**; nếu chưa bật treo thì phát trong kênh thoại của người gõ lệnh
   và tự rời đi khi hết nhạc.
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
+- **Thanh tiến trình "chạy" thật**: Discord không có thanh kéo như trình phát video, nên bot sửa lại
+  thẻ mỗi **5 giây** (`MUSIC_NOWPLAYING_REFRESH`) — thanh `▰▰▰▰🔘▱▱…` nhích dần và mốc thời gian
+  `0:42 ⎯ 2:39:42` chạy theo. Bài dài (quá 15 phút) thanh vẫn chạy tiếp, không bị đứng.
 - **Thẻ điều khiển** (nút Tạm dừng / Tua / Bỏ bài + thanh tiến trình) nằm ngay trên **tin nhắn bot trả lời
   lệnh `/nhac`**: khi có tiếng, bot sửa chính tin "Đã nhận link" đó thành thẻ — nên thẻ **luôn hiện**, không
   phụ thuộc việc gửi tin mới. Nếu không sửa được tin cũ, bot gửi tin mới; nếu kênh chặn nút thì gửi bản

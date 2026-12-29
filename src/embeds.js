@@ -420,20 +420,22 @@ export function buildNowPlayingEmbed(
   if (url) embed.setTitle(fitText(name, 256)).setURL(url);
   else embed.setTitle(fitText(name, 256));
 
-  const clock = `${formatClock(position)}  ⎯  ${duration ? formatClock(duration) : '--:--'}`;
-  const lines = [
-    buildProgressBar(position, duration),
-    `\`${clock}\``,
-    '',
-  ];
-
-  const chips = [];
-  if (track.uploader) chips.push(`👤 **${plainText(track.uploader, 100)}**`);
-  chips.push(`🎵 **${Math.max(0, Number(queueLength) || 0)}** bài chờ`);
-  lines.push(chips.join('   ·   '));
-
+  // Bố cục theo kiểu các bot nhạc lớn: tên bài (tiêu đề) → người đăng → người yêu cầu →
+  // thông tin ngắn → thanh tiến trình → mốc thời gian. Thanh tiến trình nằm sát dưới cùng nên
+  // mắt thấy nó "nhích" rõ mỗi lần bot cập nhật.
+  const lines = [];
+  if (track.uploader) lines.push(`**${plainText(track.uploader, 100)}**`);
   const requester = track.requesterName ?? track.requesterId ?? null;
-  if (requester) lines.push(`✧ Yêu cầu bởi **${plainText(requester, 100)}**`);
+  if (requester) lines.push(`✦ Thêm bởi **@${plainText(requester, 100)}**`);
+
+  const chips = [`🎧 **${Math.max(0, Number(queueLength) || 0)}** bài chờ`];
+  chips.push(duration ? `⏱ **${formatClock(duration)}**` : '⏱ **--:--**');
+  lines.push(chips.join('   ·   '));
+  lines.push('');
+  lines.push(buildProgressBar(position, duration));
+  lines.push(
+    `\`${formatClock(position)}\`  ⎯  \`${duration ? formatClock(duration) : '--:--'}\``,
+  );
 
   embed.setDescription(fitText(lines.join('\n'), DESCRIPTION_LIMIT));
 

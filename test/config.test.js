@@ -13,7 +13,7 @@ describe('fromEnv — tự xoá thẻ nhạc', () => {
     const config = fromEnv({ DISCORD_TOKEN: TOKEN });
     assert.equal(config.musicCardAutoDelete, true);
     assert.equal(config.musicCardDeleteDelaySeconds, 10);
-    assert.equal(config.musicNowPlayingRefreshSeconds, 15);
+    assert.equal(config.musicNowPlayingRefreshSeconds, 5); // thanh tiến trình nhích mỗi 5 giây
   });
 
   it('tắt được bằng MUSIC_CARD_AUTO_DELETE=false', () => {

@@ -248,8 +248,8 @@ MUSIC_MAX_QUEUE=20
 MUSIC_STREAM_MAX_MINUTES=120
 MUSIC_LIBRARY_DIR=data/music-library
 MUSIC_LIBRARY_MAX=200
-# Cập nhật thanh tiến trình mỗi 15 giây (0 = tắt)
-MUSIC_NOWPLAYING_REFRESH=15
+# Cập nhật thanh tiến trình mỗi 5 giây => thanh nhích đều như đang chạy (0 = tắt)
+MUSIC_NOWPLAYING_REFRESH=5
 # Tự xoá thẻ nhạc khi hết bài / bị Dừng (tạm dừng thì không xoá)
 MUSIC_CARD_AUTO_DELETE=true
 MUSIC_CARD_DELETE_DELAY=10

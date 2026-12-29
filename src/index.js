@@ -437,7 +437,7 @@ export class AccountBot {
       }
       this.#trackNowPlaying(payload.guildId, {
         channelId,
-        messageId: sent.id ?? null,
+        messageId: sent.id ?? anchor?.message?.id ?? null,
         anchor: fromAnchor ? this.musicCardAnchors?.get?.(payload.guildId) ?? null : null,
       });
     } else if (type === 'queueEnd' || type === 'error') {
@@ -506,9 +506,10 @@ export class AccountBot {
     this.#stopNowPlaying(key);
     this.nowPlaying.set(key, { channelId, messageId, anchor });
 
-    const configured = Number(this.config.musicNowPlayingRefreshSeconds ?? 15);
+    const configured = Number(this.config.musicNowPlayingRefreshSeconds ?? 5);
     if (configured <= 0) return; // tắt tự cập nhật thanh tiến trình
-    const seconds = Math.max(5, configured);
+    // 3 giây là mức nhanh nhất còn an toàn với giới hạn sửa tin nhắn của Discord.
+    const seconds = Math.max(3, configured);
     const timer = setInterval(() => void this.#refreshNowPlaying(key), seconds * 1000);
     timer?.unref?.();
     this.nowPlaying.get(key).timer = timer;
@@ -551,10 +552,21 @@ export class AccountBot {
     };
 
     // Thẻ chính là tin nhắn /nhac => sửa qua tương tác, không cần quyền đọc lịch sử kênh.
+    // Token tương tác chỉ sống 15 phút, nên hết hạn thì chuyển sang sửa tin nhắn trực tiếp —
+    // trước đây thanh tiến trình "chết" đúng lúc này với bài dài.
     if (entry.anchor) {
       const edited = await editCardReply(entry.anchor, payload, { logger: this.logger });
-      if (!edited) this.#stopNowPlaying(guildId);
-      return;
+      if (edited) {
+        if (!entry.messageId && edited.id) entry.messageId = edited.id;
+        return;
+      }
+      entry.anchor = null;
+      this.musicCardAnchors?.forget?.(guildId);
+      if (!entry.messageId) {
+        this.logger.warning?.('Nhạc: mất thẻ nhạc (không sửa được tin /nhac và không có mã tin nhắn).');
+        this.#stopNowPlaying(guildId);
+        return;
+      }
     }
 
     const channel = await this.client.channels.fetch(String(entry.channelId)).catch(() => null);

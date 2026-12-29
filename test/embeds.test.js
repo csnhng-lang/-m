@@ -11,6 +11,7 @@ import {
   buildMusicSeekMenu,
   buildMusicStoppedButtons,
   buildNowPlayingEmbed,
+  buildProgressBar,
   buildProfileEmbed,
   embedLength,
 } from '../src/embeds.js';
@@ -276,8 +277,21 @@ describe('thẻ nhạc "đang phát"', () => {
     assert.match(data.description, /▰+🔘▱+/);
     assert.match(data.description, /29:11/);   // vị trí
     assert.match(data.description, /58:22/);   // tổng thời lượng
-    const start = buildNowPlayingEmbed(TRACK, { position: 0 }).data;
-    assert.match(start.description, /^🔘▱/, 'ở đầu bài thì núm nằm ngoài cùng bên trái');
+
+    // Thanh tiến trình phải "chạy": cùng một bài, khác vị trí => khác số ô đã tô.
+    const start = buildProgressBar(0, 100);
+    const middle = buildProgressBar(50, 100);
+    const end = buildProgressBar(100, 100);
+    assert.match(start, /^🔘▱+/, 'ở đầu bài thì núm nằm ngoài cùng bên trái');
+    assert.match(end, /^▰+🔘$/, 'gần hết bài thì núm nằm ngoài cùng bên phải');
+    assert.ok(
+      (middle.match(/▰/g) ?? []).length > (start.match(/▰/g) ?? []).length,
+      'càng về sau càng nhiều ô sáng',
+    );
+    assert.ok(
+      (end.match(/▰/g) ?? []).length > (middle.match(/▰/g) ?? []).length,
+      'ô sáng tăng dần theo thời gian',
+    );
   });
 
   it('tạm dừng thì đổi tiêu đề thẻ', () => {

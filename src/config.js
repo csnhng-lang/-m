@@ -223,7 +223,7 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     musicLibraryDir: String(env.MUSIC_LIBRARY_DIR ?? 'data/music-library').trim(),
     musicLibraryMax: getInt(env, 'MUSIC_LIBRARY_MAX', 200),
     // Bao lâu cập nhật thanh tiến trình trên thẻ "đang phát" (giây). 0 = không tự cập nhật.
-    musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 15, { minimum: 0 }),
+    musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 5, { minimum: 0 }),
     // Bài ngắn hơn mức này (phút) thì phát TRỰC TIẾP, không tải file. 0 = luôn tải file.
     musicStreamMaxMinutes: getInt(env, 'MUSIC_STREAM_MAX_MINUTES', 120, { minimum: 0 }),
     // Tự xoá thẻ nhạc khi bài hát kết thúc / bị dừng (KHÔNG xoá khi tạm dừng)
