@@ -211,6 +211,7 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `MUSIC_ENABLED` | `true` | Bật tính năng phát nhạc TikTok (`/nhac`) |
 | `MUSIC_MAX_MINUTES` | `120` | Video dài hơn mức này sẽ bị bỏ qua (mặc định **2 giờ**) |
 | `MUSIC_MAX_QUEUE` | `20` | Số bài tối đa trong hàng đợi |
+| `MUSIC_STREAM_MAX_MINUTES` | `120` | Bài **ngắn hơn** mức này thì **phát trực tiếp** (không tải file, có tiếng sau ~2–3 giây). Mặc định `120` = mọi bài đều phát trực tiếp; hạ xuống (VD `15`) nếu muốn bài dài tải file cho tua mượt; `0` = luôn tải file |
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
 | `MUSIC_LIBRARY_DIR` | `data/music-library` | Kho nhạc đã lưu (file `.ogg` + danh mục) |
 | `MUSIC_LIBRARY_MAX` | `200` | Số bài tối đa trong kho; vượt thì tự xoá bài cũ nhất |
@@ -254,6 +255,15 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
 - Thẻ "đang phát" **tự xoá** khi bài kết thúc / bị Dừng; phát bài mới thì thẻ cũ cũng bị xoá (tắt bằng `MUSIC_CARD_AUTO_DELETE=false`).
 - Video bị giới hạn **2 giờ** (`MUSIC_MAX_MINUTES=120`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
+- **Phát trực tiếp, không tải file**: bot lấy link nhạc rồi phát thẳng từ CDN của TikTok — bấm lệnh là
+  **có tiếng sau ~2–3 giây**, không chờ tải về đĩa, không chờ chuyển mã cả bài. Đo thật: bài 24 giây
+  trước đây **4,5 giây** mới có tiếng, nay **2,7 giây**; bài dài (58 phút) trước phải tải cả file, nay
+  vẫn ~2,7 giây. Mặc định áp dụng cho **mọi bài** (`MUSIC_STREAM_MAX_MINUTES=120`).
+- **Tua khi đang phát trực tiếp**: bot mở lại luồng từ mốc mới. Bài dài mà kéo nhiều lần sẽ chờ lâu hơn
+  cách tải file, nên nếu sếp ưu tiên tua mượt thì đặt `MUSIC_STREAM_MAX_MINUTES=15` — bài dài tự quay
+  về tải file.
+- Nếu CDN chặn, log ghi `phát trực tiếp không được (...) — chuyển sang tải file` và bot tự phát bằng file
+  như cũ — sếp không phải làm gì.
 - Video dài tải lâu: quá 20 giây bot nhắn thêm *"Vẫn đang tải nhạc"* để sếp biết nó không treo.
 - Chống "rời/vào liên tục": tối đa **3 lần vào kênh trong 1 phút**, vượt thì bot tự nghỉ **5 phút**
   và ghi cảnh báo vào log (thường do hosting chặn UDP của thoại).

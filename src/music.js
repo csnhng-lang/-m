@@ -20,7 +20,10 @@ import {
   ensureYtDlp,
   fetchInfo,
   openOpusStream,
+  openOpusStreamFromUrl,
   removeQuietly,
+  resolveStreamSource,
+  resolveStreamUrl,
   transcodeToOgg,
 } from './media.js';
 
@@ -119,6 +122,9 @@ export class MusicPlayer {
       removeQuietly,
       openStream: (file) => createReadStream(file),
       openOpusStream,
+      openOpusStreamFromUrl,
+      resolveStreamUrl,
+      resolveStreamSource,
       ...media,
     };
     this.musicDir = config.musicDir ?? 'data/music';
@@ -131,6 +137,17 @@ export class MusicPlayer {
 
   get maxQueue() {
     return Number(this.config.musicMaxQueue ?? 20);
+  }
+
+  /**
+   * Bài ngắn hơn mức này thì phát **trực tiếp** từ link CDN (không tải file).
+   * Mặc định **120 phút** = mọi bài bot nhận đều phát trực tiếp (bằng giới hạn `MUSIC_MAX_MINUTES`).
+   * Đặt nhỏ lại (VD 15) để bài dài quay về cách tải file cho tua mượt; `0` = luôn tải file.
+   */
+  get streamMaxSeconds() {
+    const minutes = Number(this.config.musicStreamMaxMinutes ?? 120);
+    if (!Number.isFinite(minutes) || minutes <= 0) return 0;
+    return minutes * 60;
   }
 
   get maxSeconds() {
@@ -306,7 +323,8 @@ export class MusicPlayer {
   async seek(guildId, seconds) {
     const session = this.#sessions.get(String(guildId));
     const track = session?.current;
-    if (!track || !session.player || !session.sourceFile) return null;
+    if (!track || !session.player) return null;
+    if (!session.sourceFile && !session.sourceUrl) return null;
 
     const duration = Math.max(0, Number(track.duration) || 0);
     const wanted = Math.max(0, Math.round(Number(seconds) || 0));
@@ -539,7 +557,25 @@ export class MusicPlayer {
     this.#ffmpeg ??= await this.media.ensureFfmpeg({});
 
     const startedAt = Date.now();
-    const info = await this.media.fetchInfo(this.#ytdlp, track.url);
+    // Dò TikTok 1 lần lấy CẢ thông tin bài + link CDN (thay vì 2 lần: info rồi link => chậm gấp đôi).
+    const canStream =
+      this.streamMaxSeconds > 0 &&
+      typeof this.media.resolveStreamSource === 'function' &&
+      typeof this.media.openOpusStreamFromUrl === 'function';
+
+    let streamSource = null;
+    let info = null;
+    if (canStream) {
+      try {
+        streamSource = await this.media.resolveStreamSource(this.#ytdlp, track.url);
+        info = streamSource.info;
+      } catch (error) {
+        this.logger?.warning?.(
+          `Nhạc: chưa lấy được link phát trực tiếp (${error?.message ?? error}) — tải file như thường.`,
+        );
+      }
+    }
+    info ??= await this.media.fetchInfo(this.#ytdlp, track.url);
     track.title = info.title;
     track.duration = info.duration;
     track.uploader = info.uploader;
@@ -567,6 +603,37 @@ export class MusicPlayer {
     const connectionPromise = this.#ensureVoice(session);
     connectionPromise.catch(() => {}); // tránh unhandled rejection nếu tải nhạc lỗi trước
 
+    // --- Phát TRỰC TIẾP (không tải file) cho bài ngắn: có tiếng sau 1–3 giây ---
+    const streamable =
+      Boolean(streamSource) && (!track.duration || track.duration <= this.streamMaxSeconds);
+
+    if (streamable) {
+      try {
+        await connectionPromise;
+        session.sourceFile = null;
+        session.sourceUrl = streamSource.streamUrl;
+        await this.#startPlayback(session, track, 0);
+        if (slowTimer) this.timers.clearTimeout(slowTimer);
+        this.logger?.info?.(
+          `Nhạc: đang phát trực tiếp \"${track.title}\" (${session.guildId}) — chờ ${(
+            (Date.now() - startedAt) / 1000
+          ).toFixed(1)}s, không tải file.`,
+        );
+        await this.#emit('start', {
+          guildId: session.guildId,
+          textChannelId: track.textChannelId,
+          track,
+          queueLength: session.tracks.length,
+          voiceChannelId: session.channelId,
+        });
+        return;
+      } catch (error) {
+        this.logger?.warning?.(
+          `Nhạc: phát trực tiếp không được (${error?.message ?? error}) — chuyển sang tải file.`,
+        );
+      }
+    }
+
     let downloaded;
     try {
       downloaded = await this.media.downloadAudio(this.#ytdlp, track.url, {
@@ -582,6 +649,7 @@ export class MusicPlayer {
     await connectionPromise;
 
     track.fileBase = base;
+    session.sourceUrl = null;
     session.sourceFile = downloaded;
     await this.#startPlayback(session, track, 0);
 
@@ -607,8 +675,9 @@ export class MusicPlayer {
    */
   async #startPlayback(session, track, startSeconds = 0) {
     const voice = await this.#lib();
+    const streamUrl = session.sourceUrl ?? null;
     const source = session.sourceFile ?? track.localPath ?? null;
-    if (!source) throw new Error('Không rõ file để phát.');
+    if (!streamUrl && !source) throw new Error('Không rõ nguồn để phát.');
 
     // tắt luồng đang chạy (nếu có) trước khi mở luồng mới
     session.stream?.kill?.();
@@ -622,7 +691,22 @@ export class MusicPlayer {
     let resourceStream = null;
     let handle = null;
 
-    if (typeof this.media.openOpusStream === 'function') {
+    // 1) Phát trực tiếp từ CDN (không có file trên đĩa)
+    if (streamUrl && typeof this.media.openOpusStreamFromUrl === 'function') {
+      try {
+        this.#ffmpeg ??= await this.media.ensureFfmpeg({});
+      } catch {
+        this.#ffmpeg = null;
+      }
+      if (this.#ffmpeg) {
+        handle = await this.media.openOpusStreamFromUrl(this.#ffmpeg, streamUrl, { startSeconds });
+        resourceStream = handle?.stream ?? null;
+      }
+      if (!resourceStream) throw new Error('Không mở được luồng phát trực tiếp từ TikTok.');
+    }
+
+    // 2) Phát từ file đã tải (hoặc bài trong kho)
+    if (!resourceStream && typeof this.media.openOpusStream === 'function') {
       try {
         this.#ffmpeg ??= await this.media.ensureFfmpeg({});
       } catch {

@@ -219,6 +219,9 @@ VOICE_STAY_SELF_DEAF=true
 MUSIC_ENABLED=true
 MUSIC_MAX_MINUTES=120
 MUSIC_MAX_QUEUE=20
+# Bài ngắn hơn mức này (phút) thì phát TRỰC TIẾP, không tải file.
+# 120 = mọi bài đều phát trực tiếp; hạ 15 nếu muốn bài dài tải file cho tua mượt; 0 = luôn tải file
+MUSIC_STREAM_MAX_MINUTES=120
 MUSIC_LIBRARY_DIR=data/music-library
 MUSIC_LIBRARY_MAX=200
 # Cập nhật thanh tiến trình mỗi 15 giây (0 = tắt)

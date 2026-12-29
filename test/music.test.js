@@ -342,6 +342,149 @@ describe('MusicPlayer — không rời/vào kênh thoại liên tục', () => {
   });
 });
 
+describe('MusicPlayer — phát trực tiếp (không tải file)', () => {
+  function streamingPlayer({ duration = 90, config = {}, calls = {}, streamThrows = false } = {}) {
+    const voiceLib = fakeVoiceLib();
+    // trình phát "chạy mãi" (không tự kết thúc) để còn kiểm tra tua / hàng đợi
+    voiceLib.createAudioPlayer = () => ({
+      on: () => {},
+      off: () => {},
+      play: (resource) => voiceLib.played.push(resource),
+      stop: () => {},
+      pause: () => {},
+      unpause: () => {},
+    });
+    const player = makePlayer({
+      voiceLib,
+      config,
+      media: {
+        fetchInfo: async () => {
+          calls.info = (calls.info ?? 0) + 1;
+          return { id: '1', title: 'Bài ngắn', duration, uploader: null, webpageUrl: 'x' };
+        },
+        // 1 lần gọi lo yt-dlp: vừa có thông tin bài, vừa có link CDN
+        resolveStreamSource: async () => {
+          calls.resolve = (calls.resolve ?? 0) + 1;
+          return {
+            streamUrl: 'https://cdn.tiktok.com/a.mp4',
+            info: { id: '1', title: 'Bài ngắn', duration, uploader: null, webpageUrl: 'x' },
+          };
+        },
+        resolveStreamUrl: async () => {
+          calls.resolveUrl = (calls.resolveUrl ?? 0) + 1;
+          return 'https://cdn.tiktok.com/a.mp4';
+        },
+        openOpusStreamFromUrl: async (ffmpeg, url, options = {}) => {
+          if (streamThrows) throw new Error('TikTok CDN trả về HTTP 403.');
+          calls.opened = (calls.opened ?? 0) + 1;
+          calls.lastStart = options.startSeconds ?? 0;
+          calls.lastUrl = url;
+          return { stream: { fake: 'net-opus', destroy: () => {} }, kill: () => {}, fromNetwork: true };
+        },
+        downloadAudio: async () => {
+          calls.download = (calls.download ?? 0) + 1;
+          return '/tmp/x.mp4';
+        },
+      },
+    });
+    return player;
+  }
+
+  it('bài ngắn: phát trực tiếp, KHÔNG tải file', async () => {
+    const calls = {};
+    const player = streamingPlayer({ calls });
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.equal(calls.resolve, 1, 'phải lấy link CDN');
+    assert.equal(calls.info, undefined, 'KHÔNG dò TikTok lần hai chỉ để lấy thông tin bài');
+    assert.equal(calls.opened, 1, 'phải mở luồng phát trực tiếp');
+    assert.equal(calls.download, undefined, 'KHÔNG được tải file');
+    assert.equal(player.__fake.voiceLib.played.at(-1).stream.fake, 'net-opus');
+  });
+
+  it('bài dài (58 phút) mặc định CŨNG phát trực tiếp — không chờ tải', async () => {
+    const calls = {};
+    const player = streamingPlayer({ duration: 58 * 60, calls });
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/2',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.equal(calls.opened, 1, 'mặc định (120 phút) thì bài 58 phút vẫn phát trực tiếp');
+    assert.equal(calls.download, undefined, 'không tải file');
+  });
+
+  it('hạ MUSIC_STREAM_MAX_MINUTES=15 => bài dài quay về tải file để tua mượt', async () => {
+    const calls = {};
+    const player = streamingPlayer({ duration: 58 * 60, config: { musicStreamMaxMinutes: 15 }, calls });
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/2b',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.equal(calls.opened, undefined, 'vượt mức thì không mở luồng trực tiếp');
+    assert.equal(calls.download, 1, 'phải tải file');
+  });
+
+  it('MUSIC_STREAM_MAX_MINUTES=0 => luôn tải file', async () => {
+    const calls = {};
+    const player = streamingPlayer({ duration: 30, config: { musicStreamMaxMinutes: 0 }, calls });
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/3',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(calls.download, 1);
+    assert.equal(calls.resolve, undefined, 'tắt phát trực tiếp thì không dò link CDN');
+    assert.equal(calls.info, 1, 'chỉ dò thông tin bài như cũ');
+  });
+
+  it('phát trực tiếp lỗi (CDN chặn) => tự chuyển sang tải file', async () => {
+    const calls = {};
+    const player = streamingPlayer({ calls, streamThrows: true });
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/4',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    assert.equal(calls.download, 1, 'phải quay lại cách tải file');
+  });
+
+  it('tua khi đang phát trực tiếp: mở lại luồng từ mốc mới', async () => {
+    const calls = {};
+    const player = streamingPlayer({ duration: 300, calls });
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+      url: 'https://tiktok.com/@a/video/5',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    const moved = await player.seek(GUILD, 60);
+    assert.equal(moved, 60);
+    assert.equal(calls.lastStart, 60, 'mở lại luồng với -ss 60');
+    assert.equal(calls.lastUrl, 'https://cdn.tiktok.com/a.mp4');
+  });
+});
+
 describe('MusicPlayer — tốc độ bắt nhạc', () => {
   it('phát ngay bằng luồng Opus, KHÔNG chờ chuyển mã cả bài', async () => {
     const calls = { transcode: 0, stream: 0, download: 0 };

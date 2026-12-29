@@ -214,6 +214,165 @@ export async function downloadAudio(
 }
 
 /**
+ * Lấy URL CDN trực tiếp của phần audio (nhờ yt-dlp `-g`).
+ *
+ * Nhờ vậy bot phát được **ngay** mà không phải tải cả file về đĩa: chỉ mất ~1–3 giây để yt-dlp
+ * "dò" link, sau đó dữ liệu chảy thẳng từ TikTok → ffmpeg → Discord.
+ *
+ * @returns {Promise<string>} URL http(s)
+ */
+export async function resolveStreamUrl(ytdlp, url, { timeoutMs = 60000, runner = runProcess } = {}) {
+  const result = await runner(
+    ytdlp,
+    ['-g', '-f', 'bestaudio/best', '--no-playlist', '--no-warnings', '--socket-timeout', '20', url],
+    { timeoutMs },
+  );
+  if (result.code !== 0) throw new Error(describeYtDlpError(result));
+  const picked = String(result.stdout ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^https?:\/\//i.test(line));
+  if (!picked.length) throw new Error('Không lấy được link phát trực tiếp từ yt-dlp.');
+  return picked.at(-1);
+}
+
+/**
+ * Lấy **cả** thông tin bài và link CDN trong MỘT lần gọi yt-dlp.
+ *
+ * Gọi riêng `fetchInfo` rồi `resolveStreamUrl` là 2 lần "dò" TikTok (mỗi lần 1–3 giây). Gộp lại
+ * chỉ còn 1 lần => bấm `/nhac` là có tiếng nhanh hơn.
+ *
+ * @returns {Promise<{streamUrl: string, info: {id: string, title: string, duration: number,
+ *   uploader: string|null, thumbnail: string|null, webpageUrl: string}}>}
+ */
+export async function resolveStreamSource(ytdlp, url, { timeoutMs = 60000, runner = runProcess } = {}) {
+  const SEP = '\t';
+  const result = await runner(
+    ytdlp,
+    [
+      '-g',
+      '-f',
+      'bestaudio/best',
+      '--no-playlist',
+      '--no-warnings',
+      '--socket-timeout',
+      '20',
+      '--print',
+      `META:%(id)s${SEP}%(title)s${SEP}%(duration)s${SEP}%(uploader)s${SEP}%(thumbnail)s`,
+      url,
+    ],
+    { timeoutMs },
+  );
+  if (result.code !== 0) throw new Error(describeYtDlpError(result));
+
+  const lines = String(result.stdout ?? '').split('\n').map((line) => line.trim());
+  const streamUrl = lines.filter((line) => /^https?:\/\//i.test(line)).at(-1) ?? null;
+  const metaLine = lines.find((line) => line.startsWith('META:'));
+  if (!streamUrl || !metaLine) throw new Error('yt-dlp không trả về đủ link phát và thông tin bài.');
+
+  const [id, title, duration, uploader, thumbnail] = metaLine.slice('META:'.length).split(SEP);
+  const isHttp = (value) => typeof value === 'string' && /^https?:\/\//i.test(value);
+  return {
+    streamUrl,
+    info: {
+      id: String(id ?? ''),
+      title: String(title || 'Không rõ tên').slice(0, 200),
+      duration: Number(duration ?? 0) || 0,
+      uploader: uploader && uploader !== 'NA' ? String(uploader).slice(0, 100) : null,
+      thumbnail: isHttp(thumbnail) ? thumbnail : null,
+      webpageUrl: url,
+    },
+  };
+}
+
+/**
+ * Phát trực tiếp từ URL CDN — KHÔNG tải file về đĩa.
+ *
+ * Dữ liệu đi theo đường: TikTok CDN → Node (fetch) → ffmpeg (stdin) → Opus → Discord.
+ * Có tiếng sau 1–3 giây thay vì phải chờ tải xong cả bài (video 1 tiếng là hàng trăm MB).
+ *
+ * Lưu ý: đọc qua pipe nên ffmpeg **không nhảy được** trong file; muốn tua thì mở lại luồng và
+ * bỏ qua phần đầu (`-ss` đặt SAU `-i`, tức là "giải mã rồi bỏ") — chấp nhận chậm hơn với bài dài,
+ * vì vậy bài dài vẫn dùng cách tải file (xem `MUSIC_STREAM_MAX_MINUTES`).
+ *
+ * @returns {Promise<{stream: import('node:stream').Readable, process: object, kill: () => void}>}
+ */
+export async function openOpusStreamFromUrl(
+  ffmpeg,
+  url,
+  {
+    startSeconds = 0,
+    bitrate = '96k',
+    referer = 'https://www.tiktok.com/',
+    userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+    fetchImpl = null,
+    spawnImpl = spawn,
+    fromWeb = null,
+    ReadableClass = Readable,
+  } = {},
+) {
+  const doFetch = fetchImpl ?? globalThis.fetch;
+  if (!doFetch) throw new Error('Môi trường Node này không có fetch để phát trực tiếp.');
+
+  const response = await doFetch(url, {
+    headers: { Referer: referer, 'User-Agent': userAgent },
+    redirect: 'follow',
+  });
+  if (!response.ok) throw new Error(`TikTok CDN trả về HTTP ${response.status}.`);
+
+  const body = (fromWeb ?? ReadableClass.fromWeb)(response.body);
+  const seek = Math.max(0, Number(startSeconds) || 0);
+
+  const child = spawnImpl(
+    ffmpeg,
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-nostdin',
+      '-i',
+      'pipe:0',
+      // -ss đặt SAU -i: ffmpeg giải mã từ đầu rồi bỏ qua phần trước mốc tua (pipe không tua được).
+      ...(seek > 0 ? ['-ss', String(seek)] : []),
+      '-vn',
+      '-c:a',
+      'libopus',
+      '-b:a',
+      bitrate,
+      '-ar',
+      '48000',
+      '-ac',
+      '2',
+      '-f',
+      'opus',
+      'pipe:1',
+    ],
+    { stdio: ['pipe', 'pipe', 'pipe'] },
+  );
+
+  body.pipe(child.stdin);
+  body.on?.('error', () => {});
+  child.stdin.on?.('error', () => {});
+  child.stderr?.resume?.();
+  child.on?.('error', () => {});
+
+  const kill = () => {
+    try {
+      body.destroy?.();
+    } catch {
+      /* bỏ qua */
+    }
+    try {
+      child.kill?.('SIGKILL');
+    } catch {
+      /* bỏ qua */
+    }
+  };
+
+  return { stream: child.stdout ?? null, process: child, kill, fromNetwork: true };
+}
+
+/**
  * Mở luồng Ogg/Opus từ file để phát NGAY.
  *
  * Khác `transcodeToOgg`: hàm này không chờ chuyển mã xong cả bài — ffmpeg đọc file và ghi dần

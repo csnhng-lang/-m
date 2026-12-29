@@ -224,6 +224,8 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     musicLibraryMax: getInt(env, 'MUSIC_LIBRARY_MAX', 200),
     // Bao lâu cập nhật thanh tiến trình trên thẻ "đang phát" (giây). 0 = không tự cập nhật.
     musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 15, { minimum: 0 }),
+    // Bài ngắn hơn mức này (phút) thì phát TRỰC TIẾP, không tải file. 0 = luôn tải file.
+    musicStreamMaxMinutes: getInt(env, 'MUSIC_STREAM_MAX_MINUTES', 120, { minimum: 0 }),
     // Tự xoá thẻ nhạc khi bài hát kết thúc / bị dừng (KHÔNG xoá khi tạm dừng)
     musicCardAutoDelete: getBool(env, 'MUSIC_CARD_AUTO_DELETE', true),
     // Hết hàng đợi thì chờ bao nhiêu giây rồi xoá thẻ (0 = xoá ngay)
@@ -263,6 +265,7 @@ export function redactConfig(config) {
     musicLibraryDir: config.musicLibraryDir,
     musicLibraryMax: config.musicLibraryMax,
     musicNowPlayingRefreshSeconds: config.musicNowPlayingRefreshSeconds,
+    musicStreamMaxMinutes: config.musicStreamMaxMinutes,
     musicCardAutoDelete: config.musicCardAutoDelete,
     musicCardDeleteDelaySeconds: config.musicCardDeleteDelaySeconds,
     voiceStayChannelId: config.voiceStayChannelId,
