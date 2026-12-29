@@ -50,13 +50,31 @@ describe('sendWithFallback — gửi thẻ nhạc, có đường lui', () => {
     assert.ok(logger.lines.some((line) => line.includes('KHÔNG kèm nút')), 'phải nhắc kiểm tra quyền');
   });
 
-  it('không có nút thì không gửi lại lần hai', async () => {
+  it('không có nút và không có chữ trơn => chỉ thử một lần', async () => {
     const channel = fakeChannel({ 0: new Error('Missing Permissions') });
     const logger = fakeLogger();
     const sent = await sendWithFallback(channel, { embeds, components: [] }, { logger });
     assert.equal(sent, null);
-    assert.equal(channel.calls.length, 1, 'không có nút thì gửi lại cũng vô ích');
+    assert.equal(channel.calls.length, 1, 'không có gì để hạ cấp thì gửi lại cũng vô ích');
     assert.ok(logger.lines.some((line) => line.includes('Missing Permissions')));
+  });
+
+  it('thiếu quyền Embed Links => gửi được dạng chữ trơn', async () => {
+    const channel = fakeChannel({ 0: new Error('Missing Permissions'), 1: new Error('Missing Permissions') });
+    const logger = fakeLogger();
+    const sent = await sendWithFallback(
+      channel,
+      { embeds, components, content: '🎵 Đang phát: Bài A' },
+      { logger },
+    );
+    assert.equal(sent.id, 'm3', 'lần ba dạng chữ trơn phải gửi được');
+    assert.equal(channel.calls.length, 3);
+    assert.equal(channel.calls[2].content, '🎵 Đang phát: Bài A');
+    assert.deepEqual(channel.calls[2].embeds, undefined, 'lần ba không kèm khung');
+    assert.ok(
+      logger.lines.some((line) => line.includes('THIẾU quyền')),
+      'phải nói rõ thiếu quyền gì',
+    );
   });
 
   it('kênh không gửi được tin nhắn => trả null và ghi log', async () => {
@@ -66,11 +84,12 @@ describe('sendWithFallback — gửi thẻ nhạc, có đường lui', () => {
     assert.equal(logger.lines.length, 1);
   });
 
-  it('cả hai lần đều hỏng => trả null (không ném lỗi ra ngoài)', async () => {
+  it('hỏng cả ba lần => trả null (không ném lỗi ra ngoài) và nói bot thiếu quyền gì', async () => {
     const channel = fakeChannel({ default: new Error('Boom') });
     const logger = fakeLogger();
-    const sent = await sendWithFallback(channel, { embeds, components }, { logger });
+    const sent = await sendWithFallback(channel, { embeds, components, content: 'x' }, { logger });
     assert.equal(sent, null);
-    assert.equal(channel.calls.length, 2);
+    assert.equal(channel.calls.length, 3);
+    assert.ok(logger.lines.some((line) => line.includes('"Send Messages"')));
   });
 });

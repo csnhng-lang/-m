@@ -391,9 +391,14 @@ export class AccountBot {
         buildMusicSeekMenu({ duration: payload.track?.duration ?? 0, position: 0 }),
       );
     }
+    // Chữ trơn để dùng khi bot thiếu quyền gửi khung (Embed Links) — vẫn phải thấy bài đang phát.
+    const plainText =
+      type === 'start'
+        ? `🎵 Đang phát: **${payload.track?.title ?? 'bài này'}** — gõ /nhac để xem hàng đợi.`
+        : `🎵 ${payload.track?.title ?? payload.message ?? 'Nhạc'}`;
     const sent = await sendWithFallback(
       channel,
-      { embeds: [embed], components },
+      { embeds: [embed], components, content: plainText },
       { logger: this.logger, label: `thẻ "${type}"` },
     );
 
