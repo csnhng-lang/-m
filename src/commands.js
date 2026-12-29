@@ -8,6 +8,7 @@ import {
   ChannelType,
   ContextMenuCommandBuilder,
   InteractionContextType,
+  MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
@@ -301,7 +302,7 @@ async function sendError(interaction, message) {
     if (interaction.deferred || interaction.replied) {
       await interaction.editReply({ embeds: [embed] });
     } else {
-      await interaction.reply({ embeds: [embed], ephemeral: true });
+      await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     }
   } catch {
     /* người dùng đã đóng tương tác — bỏ qua */
@@ -311,7 +312,7 @@ async function sendError(interaction, message) {
 async function handleWhois(interaction, ctx) {
   const target = interaction.options.getUser('user', true);
   const ephemeral = isEphemeral(interaction, ctx.config);
-  await interaction.deferReply({ ephemeral });
+  await interaction.deferReply({ flags: ephemeral ? MessageFlags.Ephemeral : undefined });
 
   const embed = await renderProfile({
     target,
@@ -336,7 +337,7 @@ async function handleHelp(interaction, ctx) {
         privacyEnabled: ctx.config.privacyRoleId !== null,
       }),
     ],
-    ephemeral: true,
+    flags: MessageFlags.Ephemeral,
   });
 }
 
@@ -447,7 +448,7 @@ async function handleAccountNote(interaction, ctx, target) {
 }
 
 async function handleAccountCommand(interaction, ctx) {
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const sub = interaction.options.getSubcommand(true);
   const target = interaction.options.getUser('user', true);
 
@@ -466,7 +467,7 @@ async function handleAccountCommand(interaction, ctx) {
 }
 
 async function handleContextMenu(interaction, ctx) {
-  await interaction.deferReply({ ephemeral: ctx.config.ephemeral });
+  await interaction.deferReply({ flags: ctx.config.ephemeral ? MessageFlags.Ephemeral : undefined });
   const target = interaction.targetUser ?? interaction.targetMember?.user;
   const embed = await renderProfile({
     target,
@@ -489,7 +490,7 @@ export async function handleVoiceStats(interaction, ctx) {
   if (!tracker) {
     await interaction.reply({
       embeds: [buildErrorEmbed('Tính năng ghi nhận kênh thoại đang tắt (VOICE_LOG=false).')],
-      ephemeral: ctx.config.ephemeral,
+      flags: ctx.config.ephemeral ? MessageFlags.Ephemeral : undefined,
     });
     return;
   }
@@ -499,7 +500,7 @@ export async function handleVoiceStats(interaction, ctx) {
   if (Array.isArray(allowed) && !allowed.includes(String(interaction.user.id))) {
     await interaction.reply({
       embeds: [buildErrorEmbed('Bạn không có quyền dùng lệnh này.')],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -517,7 +518,7 @@ export async function handleVoiceStats(interaction, ctx) {
           'Bạn chỉ xem được thời gian của chính mình. Xem của người khác cần quyền **Quản lý server**.',
         ),
       ],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -527,7 +528,7 @@ export async function handleVoiceStats(interaction, ctx) {
   const label = target.id === interaction.user.id ? 'Của bạn' : `Của ${sanitizeText(target.username, { maxLen: 100 })}`;
   await interaction.reply({
     embeds: [buildVoiceStatsEmbed({ label, summary })],
-    ephemeral,
+    flags: ephemeral ? MessageFlags.Ephemeral : undefined,
   });
 }
 
@@ -542,14 +543,14 @@ export async function handleSetLogChannel(interaction, ctx) {
   if (!permitted) {
     await interaction.reply({
       embeds: [buildErrorEmbed('Bạn không có quyền đặt kênh thông báo.')],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
   if (!ctx.settings) {
     await interaction.reply({
       embeds: [buildErrorEmbed('Chưa nạp được file cấu hình (data/settings.json).')],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -561,7 +562,7 @@ export async function handleSetLogChannel(interaction, ctx) {
     await ctx.settings.set('voiceLogChannelId', null);
     await interaction.reply({
       embeds: [buildSuccessEmbed('Đã tắt thông báo kênh thoại. Dữ liệu giờ vào/ra **vẫn được lưu**.')],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -576,7 +577,7 @@ export async function handleSetLogChannel(interaction, ctx) {
             : 'Chưa đặt kênh thông báo. Dùng `/kenhlog kenh:#ten-kenh` để đặt.',
         ),
       ],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -584,7 +585,7 @@ export async function handleSetLogChannel(interaction, ctx) {
   if (typeof channel.isTextBased === 'function' && !channel.isTextBased()) {
     await interaction.reply({
       embeds: [buildErrorEmbed('Chỉ đặt được kênh chữ (không phải kênh thoại hay danh mục).')],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -596,14 +597,14 @@ export async function handleSetLogChannel(interaction, ctx) {
         `Từ giờ mỗi lần có người **vào/rời kênh thoại**, bot sẽ gửi thông báo vào <#${channel.id}> kèm giờ vào, giờ ra và tổng thời gian.`,
       ),
     ],
-    ephemeral: true,
+    flags: MessageFlags.Ephemeral,
   });
 }
 
 /** `/ngatketnoi` — ngắt kết nối kèm lý do (lý do được ghi vào Audit Log của Discord). */
 export async function handleDisconnect(interaction, ctx) {
   // Trả lời ngay để không bị Discord báo "Ứng dụng không phản hồi" sau 3 giây.
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   const target = interaction.options.getUser('user');
   const reason = (interaction.options.getString('ly_do') ?? '').trim() || null;
@@ -655,7 +656,7 @@ export async function handleDisconnect(interaction, ctx) {
 
 /** `/chuyenkenh` — chuyển sang kênh thoại khác kèm lý do. */
 export async function handleMoveMember(interaction, ctx) {
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   const target = interaction.options.getUser('user');
   const channel = interaction.options.getChannel('kenh');
@@ -766,7 +767,7 @@ export async function handleMusicCommand(interaction, ctx) {
   const stop = interaction.options.getBoolean('dung') ?? false;
   const leave = interaction.options.getBoolean('roi') ?? false;
 
-  await interaction.deferReply({ ephemeral: !link });
+  await interaction.deferReply({ flags: link ? undefined : MessageFlags.Ephemeral });
 
   const music = ctx.music ?? null;
   if (!music) {
@@ -934,7 +935,7 @@ export async function handleMusicCommand(interaction, ctx) {
 export async function handleMusicButton(interaction, ctx) {
   const music = ctx.music ?? null;
   if (!music) {
-    await interaction.reply({ embeds: [buildErrorEmbed('Tính năng phát nhạc chưa bật.')], ephemeral: true });
+    await interaction.reply({ embeds: [buildErrorEmbed('Tính năng phát nhạc chưa bật.')], flags: MessageFlags.Ephemeral });
     return;
   }
 
@@ -943,7 +944,7 @@ export async function handleMusicButton(interaction, ctx) {
   if (!status.current && !status.tracks.length) {
     await interaction.reply({
       embeds: [buildSuccessEmbed('Hiện không có bài nào đang phát.')],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -953,7 +954,7 @@ export async function handleMusicButton(interaction, ctx) {
       embeds: [
         buildErrorEmbed('Bạn phải ở cùng kênh thoại với bot (hoặc có quyền Quản lý server) mới bấm được.'),
       ],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -972,7 +973,7 @@ export async function handleMusicButton(interaction, ctx) {
     if (moved === null) {
       await interaction.reply({
         embeds: [buildErrorEmbed('Không có bài nào đang phát để tua.')],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -999,7 +1000,7 @@ export async function handleMusicButton(interaction, ctx) {
       .catch(() => {});
     await interaction.reply({
       embeds: [buildSuccessEmbed(`Đã tua tới **${formatClock(moved)}**.`)],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -1009,7 +1010,7 @@ export async function handleMusicButton(interaction, ctx) {
     if (!result) {
       await interaction.reply({
         embeds: [buildSuccessEmbed('Không có bài nào đang phát để tạm dừng.')],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -1037,7 +1038,7 @@ export async function handleMusicButton(interaction, ctx) {
       .catch(() => {});
     await interaction.reply({
       embeds: [buildSuccessEmbed(paused ? 'Đã tạm dừng nhạc.' : 'Đã tiếp tục phát.')],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -1049,7 +1050,7 @@ export async function handleMusicButton(interaction, ctx) {
       .catch(() => {});
     await interaction.reply({
       embeds: [buildSuccessEmbed(`Đã bỏ bài "${status.current?.title ?? 'đang phát'}".`)],
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -1075,7 +1076,7 @@ export async function handleMusicButton(interaction, ctx) {
   }
   await interaction.reply({
     embeds: [buildSuccessEmbed('Đã dừng nhạc và xoá hàng đợi.')],
-    ephemeral: true,
+    flags: MessageFlags.Ephemeral,
   });
 }
 
@@ -1099,7 +1100,7 @@ export async function handleLibraryCommand(interaction, ctx) {
   const removeId = interaction.options.getString('xoa');
   const showList = interaction.options.getBoolean('danhsach') ?? false;
 
-  await interaction.deferReply({ ephemeral: !link });
+  await interaction.deferReply({ flags: link ? undefined : MessageFlags.Ephemeral });
 
   const music = ctx.music ?? null;
   if (!music || !music.library) {
@@ -1156,7 +1157,7 @@ export async function handleLibraryCommand(interaction, ctx) {
 
 /** `/treothoat` — bật/tắt treo 24/7 trong kênh thoại. */
 export async function handleStayCommand(interaction, ctx) {
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   const allowed = ctx.config.voiceAllowedIds ?? null;
   const permitted =

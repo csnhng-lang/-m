@@ -576,8 +576,16 @@ export class MusicPlayer {
     let info = null;
     if (canStream) {
       try {
+        const lookupStarted = Date.now();
         streamSource = await this.media.resolveStreamSource(this.#ytdlp, track.url);
         info = streamSource.info;
+        const lookupMs = Date.now() - lookupStarted;
+        // Dò lâu bất thường (mạng chậm / TikTok bắt xác minh) — ghi lại để khỏi tưởng bot treo.
+        if (lookupMs >= 5000) {
+          this.logger?.warning?.(
+            `Nhạc: dò link nhạc hơi lâu (${(lookupMs / 1000).toFixed(1)}s) — mạng chậm hoặc TikTok đang bắt xác minh.`,
+          );
+        }
       } catch (error) {
         this.logger?.warning?.(
           `Nhạc: chưa lấy được link phát trực tiếp (${error?.message ?? error}) — tải file như thường.`,

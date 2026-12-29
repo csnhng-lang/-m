@@ -383,9 +383,20 @@ export class AccountBot {
     if (type === 'start') {
       cardChannelName = await this.#voiceChannelName(payload.voiceChannelId);
       // Thanh tiến trình vẽ bằng ảnh (mịn như thanh phát thật) nếu bot có quyền đính kèm ảnh.
-      cardAttachment = this.#canAttach(channel)
-        ? this.#progressAttachment(0, payload.track?.duration ?? 0)
-        : null;
+      const canAttach = this.#canAttach(channel);
+      cardAttachment = canAttach ? this.#progressAttachment(0, payload.track?.duration ?? 0) : null;
+      const refreshSeconds = Math.max(3, Number(this.config.musicNowPlayingRefreshSeconds ?? 5) || 0);
+      if (cardAttachment) {
+        this.logger.info?.(
+          `Nhạc: thẻ có thanh tiến trình bằng ẢNH, cập nhật mỗi ${refreshSeconds} giây (ảnh nhích rất mịn).`,
+        );
+      } else if (!canAttach) {
+        this.logger.warning?.(
+          `Nhạc: thanh tiến trình dùng KÝ TỰ (▰▱) vì bot thiếu quyền "Attach Files" ở kênh ${channelId}.`,
+        );
+      } else {
+        this.logger.warning?.('Nhạc: không vẽ được ảnh thanh tiến trình — dùng thanh ký tự.');
+      }
       embed = buildNowPlayingEmbed(payload.track, {
         queueLength: payload.queueLength ?? 0,
         channelName: cardChannelName,
