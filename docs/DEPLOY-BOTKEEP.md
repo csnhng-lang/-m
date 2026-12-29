@@ -72,6 +72,30 @@ command, không phải đổi runtime nữa.
 - Sao lưu định kỳ: tải file JSON về, hoặc `node scripts/manage.mjs list` / `python scripts/manage.py list`.
 - Sau mỗi lần deploy, kiểm tra: `node scripts/manage.mjs validate` (hoặc bản Python).
 
+## 3b. Cập nhật code bằng "Check repository" → "Sync repository"
+
+Quy trình chuẩn trên panel (Botkeep/Pterodactyl), làm đúng thứ tự:
+
+| Bước | Bấm gì | Phải thấy gì |
+|---|---|---|
+| 1 | **Check repository** | Danh sách commit mới, commit đầu phải trùng `git log -1` ở máy bạn (VD `f9ea674 …`). Nếu không thấy commit mới: kiểm tra lại nhánh `main` và token/quyền đọc repo |
+| 2 | **Sync repository** | Panel kéo code mới về (thêm file mới như `src/musicCard.js`). Bước này **chỉ đổi file trên đĩa** |
+| 3 | **Restart / Redeploy** | Bắt buộc — Syncing **không** tắt tiến trình đang chạy, nên bot vẫn chạy code cũ nếu bỏ bước này |
+| 4 | Xem log | `Đã đồng bộ 11 lệnh vào <server>…` + các dòng `Nhạc: …` của bản mới |
+
+Lưu ý quan trọng khi Sync:
+
+- Tiến trình cũ (VD PID 28) vẫn giữ `data/bot.lock`. Nếu sau bước 3 log báo
+  `Đã có tiến trình bot khác đang chạy (PID …)` và bot thoát với **mã 6**, thì phải **Kill** hẳn rồi
+  **Start** lại (hoặc xoá `data/bot.lock`) — Sync không dọn được khoá này.
+- Sync **không** xoá dữ liệu: `data/accounts.json`, `data/settings.json`, `data/voice-log.json`,
+  `data/music-library/` đều nằm ngoài git nên vẫn còn nguyên. `.env` (token) cũng không bị đụng.
+- Nếu Sync kiểu "chỉ ghi đè file cũ, không thêm file mới" thì bot sẽ chết với
+  `Cannot find module './musicCard.js'` (hoặc `./musicNotify.js`). Cách sửa: bấm Redeploy để panel
+  clone lại từ đầu, hoặc tạo file trống đó rồi Sync lại.
+- Muốn kiểm tra nhanh panel đã chạy bản mới: gõ `/nhac <link>`; tin nhắn trả lời phải là
+  **"Đang lấy nhạc — … kèm thẻ có nút Tạm dừng / Tua / Bỏ bài"**.
+
 ## 4. Đừng quên phía Discord
 
 - Bot đã mời vào server bằng link có scope `bot` + `applications.commands` (xem `docs/INVITE.md`).
