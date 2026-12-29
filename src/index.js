@@ -38,6 +38,7 @@ import { SettingsStore } from './settings.js';
 import { PendingVoiceActions } from './voiceActions.js';
 import { VoiceStay } from './voiceStay.js';
 import { MusicPlayer } from './music.js';
+import { sendWithFallback } from './musicNotify.js';
 import { MusicLibrary } from './musicLibrary.js';
 import { checkMediaTools, ensureYtDlp } from './media.js';
 import { AccountStore, StoreError } from './store.js';
@@ -339,9 +340,15 @@ export class AccountBot {
   /** Gửi thông báo phát nhạc ra kênh chat đã gõ lệnh. */
   async #onMusicEvent(type, payload = {}) {
     const channelId = payload.textChannelId;
-    if (!channelId) return;
+    if (!channelId) {
+      this.logger.warning?.(`Nhạc: không gửi được thẻ "${type}" — thiếu kênh chat (textChannelId).`);
+      return;
+    }
     const channel = await this.client.channels.fetch(String(channelId)).catch(() => null);
-    if (!channel || typeof channel.send !== 'function') return;
+    if (!channel || typeof channel.send !== 'function') {
+      this.logger.warning?.(`Nhạc: không mở được kênh chat ${channelId} để gửi thẻ "${type}".`);
+      return;
+    }
 
     // Bài mới bắt đầu => xoá thẻ "đang phát" của bài trước, tránh mỗi bài để lại một thẻ rác.
     if (type === 'start') await this.#deleteNowPlaying(payload.guildId);
@@ -384,14 +391,15 @@ export class AccountBot {
         buildMusicSeekMenu({ duration: payload.track?.duration ?? 0, position: 0 }),
       );
     }
-    const sent = await channel
-      .send({ embeds: [embed], components })
-      .catch((error) => {
-        this.logger.warning?.(`Nhạc: không gửi được thông báo (${error?.message ?? error}).`);
-        return null;
-      });
+    const sent = await sendWithFallback(
+      channel,
+      { embeds: [embed], components },
+      { logger: this.logger, label: `thẻ "${type}"` },
+    );
 
     if (type === 'start' && sent) {
+      // Ghi log để lần sau khỏi đoán: thẻ đã gửi được hay chưa, vào kênh nào.
+      this.logger.info?.(`Nhạc: đã gửi thẻ "đang phát" vào kênh ${channelId} (tin nhắn ${sent.id}).`);
       this.#trackNowPlaying(payload.guildId, { channelId, messageId: sent.id });
     } else if (type === 'queueEnd' || type === 'error') {
       this.#stopNowPlaying(payload.guildId);

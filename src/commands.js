@@ -917,7 +917,7 @@ export async function handleMusicCommand(interaction, ctx) {
     await replyMusic(
       interaction,
       buildSuccessEmbed(
-        `Đã thêm bài vào hàng đợi (vị trí ${position}).\nĐang tải nhạc — bot sẽ phát trong <#${channelId}> ngay khi xong.`,
+        `Đã thêm bài vào hàng đợi (vị trí ${position}).\nĐang lấy nhạc — bot sẽ phát trong <#${channelId}> ngay khi xong, kèm thẻ có nút Tạm dừng / Tua / Bỏ bài.`,
         { title: '🎵 Đã nhận link' },
       ),
     );

@@ -48,3 +48,5 @@ data/music-library/
 
 # script push nội bộ (chứa cách dùng token)
 push.sh
+
+.secrets/
