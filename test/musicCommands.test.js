@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { handleLibraryCommand, handleMusicButton } from '../src/commands.js';
+import { handleLibraryCommand, handleMusicButton, handleMusicCommand } from '../src/commands.js';
 
 function fakeInteraction({ customId = null, options = {}, userInChannel = 'C1' } = {}) {
   const replies = [];
@@ -192,6 +192,36 @@ describe('Nút trên thông báo đang phát', () => {
     await handleMusicButton(interaction, ctx);
     assert.equal(calls.stop, 0);
     assert.match(interaction.replies[0].embeds[0].data.description, /cùng kênh thoại/i);
+  });
+});
+
+describe('/nhac — neo thẻ điều khiển vào tin nhắn lệnh', () => {
+  it('nhận link thì nhớ tin nhắn để sau này sửa thành thẻ', async () => {
+    const remembered = [];
+    const { ctx, calls } = fakeCtx({
+      overrides: { musicCardAnchors: { remember: (guildId, interaction) => remembered.push({ guildId, interaction }) } },
+    });
+    const interaction = fakeInteraction({ options: { link: 'https://www.tiktok.com/@a/video/1' } });
+
+    await handleMusicCommand(interaction, ctx);
+
+    assert.equal(calls.enqueued.length, 1, 'phải đưa bài vào hàng đợi');
+    assert.equal(remembered.length, 1, 'phải nhớ tin nhắn /nhac');
+    assert.equal(remembered[0].guildId, 'G1');
+    assert.equal(remembered[0].interaction, interaction);
+  });
+
+  it('link sai thì không nhớ gì (không có thẻ để sửa)', async () => {
+    const remembered = [];
+    const { ctx } = fakeCtx({
+      overrides: { musicCardAnchors: { remember: (guildId, interaction) => remembered.push({ guildId, interaction }) } },
+    });
+    const interaction = fakeInteraction({ options: { link: 'https://youtube.com/watch?v=abc' } });
+
+    await handleMusicCommand(interaction, ctx);
+
+    assert.equal(remembered.length, 0);
+    assert.ok(interaction.edits.length >= 1, 'vẫn phải trả lời lỗi cho người dùng');
   });
 });
 

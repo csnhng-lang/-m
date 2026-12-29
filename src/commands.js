@@ -878,6 +878,7 @@ export async function handleMusicCommand(interaction, ctx) {
           title: '💾 Bài đã lưu',
         }),
       );
+      ctx.musicCardAnchors?.remember?.(guildId, interaction);
     } catch (error) {
       await replyMusic(interaction, buildErrorEmbed(error?.message ?? String(error)));
     }
@@ -921,6 +922,9 @@ export async function handleMusicCommand(interaction, ctx) {
         { title: '🎵 Đã nhận link' },
       ),
     );
+    // Ghi nhớ tin nhắn này: khi có tiếng, bot sửa chính nó thành thẻ điều khiển
+    // (không phải gửi tin mới — gửi tin mới có thể hỏng và sếp không thấy thẻ nào).
+    ctx.musicCardAnchors?.remember?.(guildId, interaction);
   } catch (error) {
     await replyMusic(interaction, buildErrorEmbed(error?.message ?? String(error)));
   }

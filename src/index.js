@@ -38,6 +38,7 @@ import { SettingsStore } from './settings.js';
 import { PendingVoiceActions } from './voiceActions.js';
 import { VoiceStay } from './voiceStay.js';
 import { MusicPlayer } from './music.js';
+import { MusicCardAnchors, deleteCardReply, editCardReply } from './musicCard.js';
 import { sendWithFallback } from './musicNotify.js';
 import { MusicLibrary } from './musicLibrary.js';
 import { checkMediaTools, ensureYtDlp } from './media.js';
@@ -211,6 +212,8 @@ export class AccountBot {
     this.cooldowns = new Map();
     // Tin nhắn "đang phát" theo guild — để cập nhật thanh tiến trình định kỳ.
     this.nowPlaying = new Map();
+    // Tin nhắn trả lời /nhac của từng server — sửa nó thành thẻ điều khiển khi bài bắt đầu phát.
+    this.musicCardAnchors = new MusicCardAnchors();
     // Luôn ghi nhận kênh thoại; VOICE_LOG=false chỉ tắt phần gửi thông báo ra kênh chat.
     this.voice = new VoiceTracker({ path: config.voiceLogPath, maxDays: config.voiceLogMaxDays });
     this.settings = new SettingsStore({ path: config.settingsPath });
@@ -252,6 +255,7 @@ export class AccountBot {
       voiceStay: this.voiceStay,
       music: this.music,
       musicLibrary: this.musicLibrary,
+      musicCardAnchors: this.musicCardAnchors,
       logger: this.logger,
     };
     this.#wireEvents();
@@ -350,8 +354,16 @@ export class AccountBot {
       return;
     }
 
-    // Bài mới bắt đầu => xoá thẻ "đang phát" của bài trước, tránh mỗi bài để lại một thẻ rác.
-    if (type === 'start') await this.#deleteNowPlaying(payload.guildId);
+    // Tin nhắn /nhac còn dùng được thì sửa chính nó thành thẻ điều khiển (xem musicCard.js).
+    const anchor = this.musicCardAnchors?.get?.(payload.guildId) ?? null;
+
+    // Bài mới bắt đầu => dọn thẻ "đang phát" của bài trước, tránh mỗi bài để lại một thẻ rác.
+    // Ngoại lệ: nếu thẻ cũ CHÍNH LÀ tin nhắn /nhac sắp được sửa lại thì chỉ cần dừng vòng cập nhật.
+    if (type === 'start') {
+      const previous = this.nowPlaying.get(String(payload.guildId));
+      if (anchor && previous?.anchor === anchor) this.#stopNowPlaying(payload.guildId);
+      else await this.#deleteNowPlaying(payload.guildId);
+    }
 
     // Hết hàng đợi => xoá thẻ nhạc sau vài giây (cấu hình được) thay vì để nằm mãi.
     if (type === 'queueEnd' && this.cardAutoDelete) {
@@ -396,16 +408,38 @@ export class AccountBot {
       type === 'start'
         ? `🎵 Đang phát: **${payload.track?.title ?? 'bài này'}** — gõ /nhac để xem hàng đợi.`
         : `🎵 ${payload.track?.title ?? payload.message ?? 'Nhạc'}`;
-    const sent = await sendWithFallback(
-      channel,
-      { embeds: [embed], components, content: plainText },
-      { logger: this.logger, label: `thẻ "${type}"` },
-    );
+    // Ưu tiên: sửa chính tin nhắn "Đã nhận link" của lệnh /nhac thành thẻ điều khiển.
+    // Tin đó chắc chắn đã hiện (sếp vừa thấy), nên không phụ thuộc việc gửi tin mới có thành công.
+    let sent = null;
+    let fromAnchor = false;
+    if (type === 'start' && anchor) {
+      sent = await editCardReply(anchor, { embeds: [embed], components }, { logger: this.logger });
+      if (sent) {
+        fromAnchor = true;
+        this.logger.info?.(
+          `Nhạc: đã biến tin nhắn /nhac thành thẻ điều khiển (tin nhắn ${sent.id ?? anchor.id ?? '?'}).`,
+        );
+      }
+    }
+
+    if (!sent) {
+      sent = await sendWithFallback(
+        channel,
+        { embeds: [embed], components, content: plainText },
+        { logger: this.logger, label: `thẻ "${type}"` },
+      );
+    }
 
     if (type === 'start' && sent) {
       // Ghi log để lần sau khỏi đoán: thẻ đã gửi được hay chưa, vào kênh nào.
-      this.logger.info?.(`Nhạc: đã gửi thẻ "đang phát" vào kênh ${channelId} (tin nhắn ${sent.id}).`);
-      this.#trackNowPlaying(payload.guildId, { channelId, messageId: sent.id });
+      if (!fromAnchor) {
+        this.logger.info?.(`Nhạc: đã gửi thẻ "đang phát" vào kênh ${channelId} (tin nhắn ${sent.id}).`);
+      }
+      this.#trackNowPlaying(payload.guildId, {
+        channelId,
+        messageId: sent.id ?? null,
+        anchor: fromAnchor ? this.musicCardAnchors?.get?.(payload.guildId) ?? null : null,
+      });
     } else if (type === 'queueEnd' || type === 'error') {
       this.#stopNowPlaying(payload.guildId);
     }
@@ -430,6 +464,12 @@ export class AccountBot {
     this.#stopNowPlaying(key);
 
     const remove = async () => {
+      if (entry.anchor) {
+        const ok = await deleteCardReply(entry.anchor, { logger: this.logger });
+        this.musicCardAnchors?.forget?.(key);
+        if (ok) return true;
+      }
+      if (!entry.messageId) return false;
       const channel = await this.client.channels.fetch(String(entry.channelId)).catch(() => null);
       const message = await channel?.messages?.fetch?.(String(entry.messageId)).catch(() => null);
       if (!message) return false;
@@ -441,7 +481,13 @@ export class AccountBot {
       const timer = setTimeout(() => void remove(), delayMs);
       timer?.unref?.();
       // giữ lại tham chiếu để huỷ nếu có bài mới phát trước khi hết giờ
-      this.nowPlaying.set(key, { channelId: entry.channelId, messageId: entry.messageId, timer, pendingDelete: true });
+      this.nowPlaying.set(key, {
+        channelId: entry.channelId,
+        messageId: entry.messageId,
+        anchor: entry.anchor ?? null,
+        timer,
+        pendingDelete: true,
+      });
       return true;
     }
 
@@ -454,11 +500,11 @@ export class AccountBot {
    * Discord không có thanh kéo thật, nên bot sửa tin nhắn để thanh nhích dần; muốn tua thì bấm
    * menu "⏩ Tua đến…" hoặc nút ⏪/⏩ 15 giây.
    */
-  #trackNowPlaying(guildId, { channelId, messageId }) {
+  #trackNowPlaying(guildId, { channelId, messageId, anchor = null }) {
     const key = String(guildId ?? '');
     if (!key) return;
     this.#stopNowPlaying(key);
-    this.nowPlaying.set(key, { channelId, messageId });
+    this.nowPlaying.set(key, { channelId, messageId, anchor });
 
     const configured = Number(this.config.musicNowPlayingRefreshSeconds ?? 15);
     if (configured <= 0) return; // tắt tự cập nhật thanh tiến trình
@@ -487,35 +533,37 @@ export class AccountBot {
       return;
     }
 
+    const paused = this.music.isPaused?.(guildId) ?? false;
+    const position = this.music.position?.(guildId) ?? 0;
+    const payload = {
+      embeds: [
+        buildNowPlayingEmbed(status.current, {
+          queueLength: status.tracks.length,
+          channelName: await this.#voiceChannelName(status.channelId),
+          paused,
+          position,
+        }),
+      ],
+      components: [
+        buildMusicButtons({ paused, position, duration: status.current?.duration ?? 0 }),
+        buildMusicSeekMenu({ duration: status.current?.duration ?? 0, position }),
+      ],
+    };
+
+    // Thẻ chính là tin nhắn /nhac => sửa qua tương tác, không cần quyền đọc lịch sử kênh.
+    if (entry.anchor) {
+      const edited = await editCardReply(entry.anchor, payload, { logger: this.logger });
+      if (!edited) this.#stopNowPlaying(guildId);
+      return;
+    }
+
     const channel = await this.client.channels.fetch(String(entry.channelId)).catch(() => null);
     const message = await channel?.messages?.fetch?.(String(entry.messageId)).catch(() => null);
     if (!message) {
       this.#stopNowPlaying(guildId);
       return;
     }
-
-    const paused = this.music.isPaused?.(guildId) ?? false;
-    const position = this.music.position?.(guildId) ?? 0;
-    await message
-      .edit({
-        embeds: [
-          buildNowPlayingEmbed(status.current, {
-            queueLength: status.tracks.length,
-            channelName: await this.#voiceChannelName(status.channelId),
-            paused,
-            position,
-          }),
-        ],
-        components: [
-          buildMusicButtons({
-            paused,
-            position,
-            duration: status.current?.duration ?? 0,
-          }),
-          buildMusicSeekMenu({ duration: status.current?.duration ?? 0, position }),
-        ],
-      })
-      .catch(() => this.#stopNowPlaying(guildId));
+    await message.edit(payload).catch(() => this.#stopNowPlaying(guildId));
   }
 
   /** Lấy tên kênh thoại để in lên thẻ nhạc ("ĐANG PHÁT · nhac-chill"). */

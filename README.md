@@ -253,6 +253,10 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 - Bot phát **trong kênh thoại đang treo 24/7**; nếu chưa bật treo thì phát trong kênh thoại của người gõ lệnh
   và tự rời đi khi hết nhạc.
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
+- **Thẻ điều khiển** (nút Tạm dừng / Tua / Bỏ bài + thanh tiến trình) nằm ngay trên **tin nhắn bot trả lời
+  lệnh `/nhac`**: khi có tiếng, bot sửa chính tin "Đã nhận link" đó thành thẻ — nên thẻ **luôn hiện**, không
+  phụ thuộc việc gửi tin mới. Nếu không sửa được tin cũ, bot gửi tin mới; nếu kênh chặn nút thì gửi bản
+  không nút; nếu thiếu quyền gửi khung (`Embed Links`) thì gửi **chữ trơn** — kiểu gì cũng thấy bài đang phát.
 - Thẻ "đang phát" **tự xoá** khi bài kết thúc / bị Dừng; phát bài mới thì thẻ cũ cũng bị xoá (tắt bằng `MUSIC_CARD_AUTO_DELETE=false`).
 - Video bị giới hạn **2 giờ** (`MUSIC_MAX_MINUTES=120`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
 - **Phát trực tiếp, không tải file**: bot lấy link nhạc rồi phát thẳng từ CDN của TikTok — bấm lệnh là
