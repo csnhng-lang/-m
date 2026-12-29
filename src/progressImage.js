@@ -64,9 +64,10 @@ export function encodePng(width, height, rgba) {
 }
 
 const DEFAULTS = {
-  width: 640,
-  height: 26,
-  barHeight: 8,
+  // 900 x 30: đủ mịn để thanh nhích rõ trên điện thoại, ảnh vẫn chỉ ~1 KB.
+  width: 900,
+  height: 30,
+  barHeight: 10,
   track: [43, 47, 58],
   fillFrom: [139, 92, 246],
   fillTo: [183, 148, 246],
