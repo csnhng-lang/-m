@@ -479,6 +479,144 @@ export function describeYtDlpError(result) {
   return `yt-dlp báo lỗi: ${lastLine.replace(/^ERROR:\s*/i, '').slice(0, 200)}`;
 }
 
+/**
+ * Đọc thời lượng file nhạc (giây) bằng chính ffmpeg — không cần cài thêm ffprobe.
+ * ffmpeg in ra stderr dòng `Duration: 00:03:12.34`, ta bắt lấy.
+ */
+export async function probeDurationSeconds(ffmpeg, file, { runner = runProcess, timeoutMs = 60000 } = {}) {
+  const result = await runner(ffmpeg, ['-hide_banner', '-i', file, '-f', 'null', '-'], { timeoutMs });
+  const match = /Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/.exec(`${result.stderr ?? ''}`);
+  if (!match) return 0;
+  const [, h, m, sec] = match;
+  return Number(h) * 3600 + Number(m) * 60 + Number(sec);
+}
+
+/** Đuôi file nhạc bot nhận trực tiếp (không cần yt-dlp). */
+export const DIRECT_AUDIO_EXTENSIONS = ['mp3', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'flac', 'webm', 'mp4'];
+
+/**
+ * Tải một link file nhạc trực tiếp (.mp3/.m4a/…) về đĩa.
+ * @returns {Promise<{path: string, sizeBytes: number}>}
+ */
+export async function downloadDirectFile(
+  url,
+  { outDir = 'data/music', id = null, maxBytes = 25 * 1024 * 1024, fetchImpl = fetch, timeoutMs = 120000 } = {},
+) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  timer?.unref?.();
+  try {
+    const response = await fetchImpl(url, { signal: controller.signal, redirect: 'follow' });
+    if (!response.ok) throw new Error(`Tải file thất bại (HTTP ${response.status}).`);
+    const length = Number(response.headers?.get?.('content-length') ?? 0);
+    if (length && length > maxBytes) {
+      throw new Error(`File lớn ${(length / 1024 / 1024).toFixed(1)} MB — chỉ nhận tối đa 25 MB.`);
+    }
+
+    const name = (() => {
+      try {
+        const parsed = new URL(url);
+        const base = decodeURIComponent(parsed.pathname.split('/').pop() || 'file');
+        return base.replace(/[^\w.\-]/g, '_').slice(-80) || 'file';
+      } catch {
+        return 'file';
+      }
+    })();
+    const extension = (name.split('.').pop() || '').toLowerCase();
+    const target = path.join(outDir, `${id ?? `dl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}.${extension || 'mp3'}`);
+    await fsp.mkdir(outDir, { recursive: true });
+
+    const body = response.body;
+    if (!body) throw new Error('Máy chủ không trả về nội dung file.');
+    const out = createWriteStream(target);
+    await pipeline(Readable.fromWeb(body), out);
+    const stat = await fsp.stat(target).catch(() => null);
+    if (!stat || stat.size === 0) throw new Error('File tải về rỗng.');
+    if (stat.size > maxBytes) {
+      await fsp.rm(target, { force: true }).catch(() => {});
+      throw new Error(`File lớn ${(stat.size / 1024 / 1024).toFixed(1)} MB — chỉ nhận tối đa 25 MB.`);
+    }
+    return { path: target, sizeBytes: stat.size };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Đọc tên bài từ link Spotify.
+ *
+ * Spotify KHÔNG cho lấy file nhạc (DRM) — mọi bot nhạc đều chỉ lấy được **tên bài** rồi tìm bản
+ * tương ứng ở nguồn khác. Ở đây dùng oEmbed công khai của Spotify (không cần token).
+ */
+export async function spotifyTrackName(url, { fetchImpl = fetch, timeoutMs = 20000 } = {}) {
+  const endpoint = `https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  timer?.unref?.();
+  try {
+    const response = await fetchImpl(endpoint, { signal: controller.signal });
+    if (!response.ok) throw new Error(`Spotify trả về HTTP ${response.status}.`);
+    const data = await response.json();
+    const title = String(data?.title ?? '').replace(/^Spotify Embed:\s*/i, '').trim();
+    if (!title) throw new Error('Không đọc được tên bài từ Spotify.');
+    return title.slice(0, 200);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Tìm bản nhạc trên SoundCloud (thay cho YouTube) theo tên bài.
+ * @returns {Promise<{url: string, title: string|null}|null>}
+ */
+export async function searchSoundCloud(ytdlp, query, { runner = runProcess, timeoutMs = 60000 } = {}) {
+  const result = await runner(
+    ytdlp,
+    [
+      '--no-warnings',
+      '--no-playlist',
+      '--skip-download',
+      '--print',
+      '%(webpage_url)s\t%(title)s',
+      `scsearch1:${String(query).slice(0, 200)}`,
+    ],
+    { timeoutMs },
+  );
+  if (result.code !== 0) return null;
+  const line = String(result.stdout ?? '')
+    .split('\n')
+    .map((item) => item.trim())
+    .find((item) => /^https?:\/\//i.test(item));
+  if (!line) return null;
+  const [url, title] = line.split('\t');
+  return { url: url.trim(), title: (title ?? '').trim() || null };
+}
+
+/**
+ * Mở rộng link playlist/set/album thành danh sách link bài lẻ (tối đa `limit`).
+ * Link bài lẻ thì trả về chính nó.
+ */
+export async function expandPlaylistUrls(ytdlp, url, { limit = 25, runner = runProcess, timeoutMs = 90000 } = {}) {
+  const result = await runner(
+    ytdlp,
+    ['--no-warnings', '--flat-playlist', '-J', '--playlist-end', String(Math.max(1, limit)), url],
+    { timeoutMs },
+  );
+  if (result.code !== 0) return [url];
+  let data;
+  try {
+    data = JSON.parse(String(result.stdout ?? 'null'));
+  } catch {
+    return [url];
+  }
+  const entries = Array.isArray(data?.entries) ? data.entries : [];
+  const urls = entries
+    .map((entry) => entry?.webpage_url ?? entry?.url ?? null)
+    .filter((item) => typeof item === 'string' && /^https?:\/\//i.test(item))
+    .slice(0, Math.max(1, limit));
+  return urls.length ? urls : [url];
+}
+
 /** Xoá file tạm (bỏ qua lỗi). */
 export async function removeQuietly(...files) {
   await Promise.all(files.filter(Boolean).map((file) => fsp.rm(file, { force: true }).catch(() => {})));

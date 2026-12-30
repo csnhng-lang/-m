@@ -347,7 +347,15 @@ Không cần quyền Nói. Nếu thiếu, bot ghi log `Treo 24/7: không vào đ
 Lưu ý: bot phải **thấp hơn** không ai ở trên nó về vai trò để không bị người khác kéo ra liên tục —
 nếu có người cố tình kéo ra, bot sẽ vào lại ngay, có thể lặp vài lần.
 
-### Phát nhạc TikTok trong kênh thoại (`/nhac`)
+### Phát nhạc trong kênh thoại (`/nhac`)
+
+Bot nhận link **TikTok, SoundCloud (kể cả set/playlist), Bandcamp, Mixcloud, Audiomack, Spotify**
+và **file nhạc** (đính kèm `file:` hoặc link `.mp3/.m4a/.wav/.ogg/.flac`, tối đa 25 MB).
+**YouTube bị chặn.**
+
+Spotify dùng DRM nên không bot nào lấy được file: bot đọc tên bài qua oEmbed công khai rồi tìm bản
+tương ứng trên **SoundCloud**. Log ghi: `Nhạc: link Spotify "<tên bài>" → phát bản SoundCloud: <url>`.
+Không tìm thấy thì bot báo rõ để sếp dán link SoundCloud trực tiếp.
 
 | Việc | Lệnh (gõ trong Discord) |
 |---|---|

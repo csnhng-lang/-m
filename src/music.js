@@ -16,6 +16,11 @@ import { MusicLibrary, formatBytes } from './musicLibrary.js';
 
 import {
   downloadAudio,
+  downloadDirectFile,
+  expandPlaylistUrls,
+  probeDurationSeconds,
+  searchSoundCloud,
+  spotifyTrackName,
   ensureFfmpeg,
   ensureYtDlp,
   fetchInfo,
@@ -29,7 +34,7 @@ import {
 
 export const MUSIC_VERSION = 1;
 
-/** Chỉ nhận link TikTok (kể cả link rút gọn). */
+/** Link TikTok (kể cả link rút gọn). */
 export const TIKTOK_HOSTS = [
   'tiktok.com',
   'www.tiktok.com',
@@ -39,9 +44,46 @@ export const TIKTOK_HOSTS = [
   'v.tiktok.com',
 ];
 
+/** Nguồn nhạc bot phát được (YouTube bị CHẶN theo yêu cầu). */
+export const MUSIC_SOURCES = {
+  tiktok: TIKTOK_HOSTS,
+  soundcloud: ['soundcloud.com', 'm.soundcloud.com', 'on.soundcloud.com', 'soundcloud.app.goo.gl'],
+  bandcamp: ['bandcamp.com'],
+  mixcloud: ['mixcloud.com', 'www.mixcloud.com'],
+  audiomack: ['audiomack.com', 'www.audiomack.com'],
+  spotify: ['open.spotify.com', 'play.spotify.com', 'spotify.link'],
+};
+
+/** Trang KHÔNG phát (YouTube theo yêu cầu của chủ bot). */
+export const BLOCKED_HOSTS = [
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'music.youtube.com',
+  'youtu.be',
+  'youtube-nocookie.com',
+];
+
+const FILE_EXTENSIONS = ['mp3', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'flac', 'webm'];
+
+function hostMatches(host, list) {
+  return list.some((item) => (item.includes('*') ? false : host === item || host.endsWith(`.${item}`)));
+}
+
+function detectSource(host) {
+  for (const [source, hosts] of Object.entries(MUSIC_SOURCES)) {
+    if (hostMatches(host, hosts)) return source;
+  }
+  return null;
+}
+
 /**
  * Kiểm tra link người dùng dán.
- * @returns {{ok: true, url: string} | {ok: false, reason: string}}
+ *
+ * Nhận: TikTok, SoundCloud, Bandcamp, Mixcloud, Audiomack, Spotify (chỉ lấy tên bài),
+ * và link file nhạc trực tiếp (.mp3/.m4a/.wav/.ogg/.flac…). YouTube bị chặn.
+ *
+ * @returns {{ok: true, url: string, source: string, kind: 'page'|'file'} | {ok: false, reason: string}}
  */
 export function parseMusicUrl(input) {
   const raw = String(input ?? '').trim();
@@ -56,11 +98,27 @@ export function parseMusicUrl(input) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return { ok: false, reason: 'Chỉ nhận link http/https.' };
   }
+
   const host = url.hostname.toLowerCase();
-  if (!TIKTOK_HOSTS.includes(host)) {
-    return { ok: false, reason: 'Hiện bot chỉ phát nhạc từ link TikTok (tiktok.com).' };
+  if (hostMatches(host, BLOCKED_HOSTS)) {
+    return { ok: false, reason: 'Bot không phát nhạc từ YouTube — sếp dùng link TikTok, SoundCloud, Spotify hoặc file nhạc.' };
   }
-  return { ok: true, url: url.toString().replace(/^http:/, 'https:') };
+
+  const clean = url.toString().replace(/^http:/, 'https:');
+  const pathname = url.pathname.toLowerCase();
+  const isFile = FILE_EXTENSIONS.some((ext) => pathname.endsWith(`.${ext}`));
+  if (isFile) return { ok: true, url: clean, source: 'file', kind: 'file' };
+
+  const source = detectSource(host);
+  if (!source) {
+    return {
+      ok: false,
+      reason:
+        'Link này chưa được hỗ trợ. Bot nhận: TikTok, SoundCloud, Bandcamp, Mixcloud, Audiomack, Spotify, ' +
+        'hoặc link/file nhạc trực tiếp (.mp3, .m4a, .wav, .ogg, .flac).',
+    };
+  }
+  return { ok: true, url: clean, source, kind: 'page' };
 }
 
 /** "3 phút 12 giây" — để hiện trong thông báo. */
@@ -182,12 +240,20 @@ export class MusicPlayer {
     textChannelId = null,
     url = null,
     savedItem = null,
+    localFile = null,
+    title = null,
+    duration = 0,
+    source = null,
     requesterId = null,
     requesterName = null,
   }) {
     if (!this.enabled) throw new MusicDisabledError('Tính năng phát nhạc đang tắt (`MUSIC_ENABLED=false`).');
 
-    const parsed = savedItem ? { ok: true, url: savedItem.sourceUrl ?? null } : parseMusicUrl(url);
+    const parsed = localFile
+      ? { ok: true, url: null, source: source ?? 'file' }
+      : savedItem
+        ? { ok: true, url: savedItem.sourceUrl ?? null, source: source ?? null }
+        : parseMusicUrl(url);
     if (!parsed.ok) throw new Error(parsed.reason);
 
     const key = String(guildId);
@@ -220,10 +286,13 @@ export class MusicPlayer {
 
     const track = {
       url: parsed.url,
-      title: savedItem?.title ?? null,
-      duration: savedItem?.duration ?? 0,
+      source: source ?? parsed.source ?? null,
+      title: title ?? savedItem?.title ?? null,
+      duration: duration || savedItem?.duration || 0,
       uploader: savedItem?.uploader ?? null,
-      localPath: savedItem ? this.library?.filePath(savedItem) ?? null : null,
+      // localRaw = file người dùng đưa (mp3/m4a…), chưa phải Ogg trong kho
+      localPath: localFile ?? (savedItem ? this.library?.filePath(savedItem) ?? null : null),
+      localRaw: Boolean(localFile),
       savedId: savedItem?.id ?? null,
       keepFile: Boolean(savedItem),
       requesterId,
@@ -242,6 +311,95 @@ export class MusicPlayer {
     const position = session.tracks.length + (session.current ? 1 : 0);
     if (!session.playing) void this.#runQueue(session);
     return { track, position };
+  }
+
+  /** Bảo đảm đã có yt-dlp + ffmpeg (tải lần đầu nếu chưa). */
+  async #ensureTools() {
+    this.#ytdlp ??= await this.media.ensureYtDlp({
+      binDir: path.join(path.dirname(this.musicDir), 'bin'),
+      logger: this.logger,
+    });
+    this.#ffmpeg ??= await this.media.ensureFfmpeg({});
+    return { ytdlp: this.#ytdlp, ffmpeg: this.#ffmpeg };
+  }
+
+  /**
+   * Biến một link người dùng dán thành **danh sách** bài phát được.
+   *
+   * - Link file trực tiếp (.mp3/.m4a/…): tải về máy rồi phát.
+   * - Spotify: chỉ lấy được **tên bài** (DRM) → tìm bản tương ứng trên SoundCloud.
+   * - SoundCloud / Bandcamp: link playlist/set thì mở thành nhiều bài (tối đa 25).
+   * - TikTok / Mixcloud / Audiomack: dùng nguyên link.
+   *
+   * @returns {Promise<Array<object>>} tham số để đưa vào `enqueue`
+   */
+  async resolveInputs(parsed, { limit = 25 } = {}) {
+    if (!parsed?.ok) throw new Error(parsed?.reason ?? 'Link không hợp lệ.');
+    const { ytdlp, ffmpeg } = await this.#ensureTools();
+
+    if (parsed.kind === 'file') {
+      const downloaded = await this.media.downloadDirectFile(parsed.url, { outDir: this.musicDir });
+      const duration = await this.media.probeDurationSeconds(ffmpeg, downloaded.path).catch(() => 0);
+      if (this.maxSeconds > 0 && duration > this.maxSeconds) {
+        await removeQuietly(downloaded.path);
+        throw new Error(`Bài dài ${formatDuration(duration)} — vượt giới hạn ${Math.round(this.maxSeconds / 60)} phút.`);
+      }
+      const name = decodeURIComponent(new URL(parsed.url).pathname.split('/').pop() || 'File nhạc');
+      return [{ localFile: downloaded.path, title: name, duration, source: 'file' }];
+    }
+
+    if (parsed.source === 'spotify') {
+      const name = await this.media.spotifyTrackName(parsed.url);
+      const found = await this.media.searchSoundCloud(ytdlp, name);
+      if (!found) {
+        throw new Error(
+          `Spotify chỉ cho lấy tên bài ("${name}") — bot không tìm được bản này trên SoundCloud. ` +
+            'Sếp thử dán link SoundCloud của bài đó.',
+        );
+      }
+      this.logger?.info?.(`Nhạc: link Spotify "${name}" → phát bản SoundCloud: ${found.url}`);
+      return [{ url: found.url, source: 'soundcloud', title: found.title ?? name }];
+    }
+
+    if (parsed.source === 'soundcloud' || parsed.source === 'bandcamp') {
+      const urls = await this.media.expandPlaylistUrls(ytdlp, parsed.url, { limit });
+      if (urls.length > 1) {
+        this.logger?.info?.(`Nhạc: link danh sách → xếp ${urls.length} bài.`);
+        return urls.map((url) => ({ url, source: parsed.source }));
+      }
+    }
+
+    return [{ url: parsed.url, source: parsed.source }];
+  }
+
+  /**
+   * Nhận file nhạc người dùng đính kèm vào lệnh (`/nhac file:…`).
+   * Tải về máy, đọc thời lượng rồi xếp vào hàng đợi như bài thường.
+   */
+  async enqueueAttachment({ attachment, ...rest }) {
+    if (!attachment?.url) throw new Error('Không đọc được file đính kèm.');
+    const size = Number(attachment.size ?? 0);
+    if (size > 25 * 1024 * 1024) {
+      throw new Error(`File ${(size / 1024 / 1024).toFixed(1)} MB — chỉ nhận tối đa 25 MB.`);
+    }
+    const { ffmpeg } = await this.#ensureTools();
+    const downloaded = await this.media.downloadDirectFile(attachment.url, {
+      outDir: this.musicDir,
+      maxBytes: 25 * 1024 * 1024,
+    });
+    const duration = await this.media.probeDurationSeconds(ffmpeg, downloaded.path).catch(() => 0);
+    if (this.maxSeconds > 0 && duration > this.maxSeconds) {
+      await removeQuietly(downloaded.path);
+      throw new Error(`File dài ${formatDuration(duration)} — vượt giới hạn ${Math.round(this.maxSeconds / 60)} phút.`);
+    }
+    const title = String(attachment.name ?? 'File nhạc').replace(/\.[a-z0-9]{1,5}$/i, '').slice(0, 200);
+    return this.enqueue({
+      ...rest,
+      localFile: downloaded.path,
+      title,
+      duration,
+      source: 'file',
+    });
   }
 
   /** Danh sách bài đã lưu (mới nhất trước). */
@@ -543,6 +701,34 @@ export class MusicPlayer {
   async #playTrack(session, track) {
     const voice = await this.#lib();
 
+    // File nhạc người dùng đưa (đính kèm hoặc link .mp3…): chuyển mã ngay sang Opus rồi phát.
+    if (track.localPath && track.localRaw) {
+      await this.#ensureVoice(session);
+      track.title ??= path.basename(track.localPath);
+      session.sourceUrl = null;
+      session.sourceFile = track.localPath;
+      if (!track.duration) {
+        try {
+          this.#ffmpeg ??= await this.media.ensureFfmpeg({});
+          track.duration = await this.media.probeDurationSeconds(this.#ffmpeg, track.localPath);
+        } catch {
+          track.duration = 0;
+        }
+      }
+      await this.#startPlayback(session, track, 0);
+      this.logger?.info?.(
+        `Nhạc: phát file \"${track.title}\" (${session.guildId}, ${formatDuration(track.duration)}).`,
+      );
+      await this.#emit('start', {
+        guildId: session.guildId,
+        textChannelId: track.textChannelId,
+        track,
+        queueLength: session.tracks.length,
+        voiceChannelId: session.channelId,
+      });
+      return;
+    }
+
     // Bài đã lưu trong kho => phát file có sẵn, không tải lại.
     if (track.localPath) {
       const connection = await this.#ensureVoice(session);
@@ -571,6 +757,7 @@ export class MusicPlayer {
     // Dò TikTok 1 lần lấy CẢ thông tin bài + link CDN (thay vì 2 lần: info rồi link => chậm gấp đôi).
     const canStream =
       this.streamMaxSeconds > 0 &&
+      (track.source ?? 'tiktok') === 'tiktok' &&
       typeof this.media.resolveStreamSource === 'function' &&
       typeof this.media.openOpusStreamFromUrl === 'function';
 

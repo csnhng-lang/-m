@@ -243,13 +243,27 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 
 ---
 
-## 8b. Phát nhạc TikTok trong kênh thoại (`/nhac`)
+## 8b. Phát nhạc trong kênh thoại (`/nhac`)
 
 ```
 /nhac link:https://www.tiktok.com/@user/video/7234567890123456789
+/nhac link:https://soundcloud.com/artist/track
+/nhac link:https://open.spotify.com/track/xxxx
+/nhac file:<tải file mp3 từ máy lên>
 ```
 
-- Link dán từ điện thoại (`vm.tiktok.com/...`, `vt.tiktok.com/...`) cũng được — bot tự theo dõi chuyển hướng.
+**Nguồn nhạc bot nhận:**
+
+| Nguồn | Cách hoạt động |
+|---|---|
+| TikTok | phát trực tiếp, có tiếng sau ~2–3 giây |
+| SoundCloud (bài lẻ, set/playlist) | tải rồi phát; link `sets/` được xếp **tối đa 25 bài** một lần |
+| Spotify (bài, album) | Spotify dùng **DRM** nên không lấy được file — bot đọc **tên bài** rồi tìm bản tương ứng trên **SoundCloud** (không dùng YouTube) |
+| Bandcamp · Mixcloud · Audiomack | tải rồi phát |
+| File nhạc | đính kèm vào lệnh (`file:`) hoặc dán link `.mp3/.m4a/.aac/.ogg/.opus/.wav/.flac` — tối đa **25 MB** |
+| **YouTube** | **KHÔNG phát** (bot báo "không phát nhạc từ YouTube") |
+
+- Link dán từ điện thoại (`vm.tiktok.com/...`, `vt.tiktok.com/...`, `on.soundcloud.com/...`) cũng được — bot tự theo dõi chuyển hướng.
 - Bot phát **trong kênh thoại đang treo 24/7**; nếu chưa bật treo thì phát trong kênh thoại của người gõ lệnh
   và tự rời đi khi hết nhạc.
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.

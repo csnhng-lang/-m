@@ -565,6 +565,109 @@ describe('MusicPlayer — tốc độ bắt nhạc', () => {
   });
 });
 
+describe('MusicPlayer — nhận nhiều nguồn nhạc', () => {
+  function sourcesPlayer(mediaOverride = {}) {
+    const calls = { enqueued: [] };
+    const player = makePlayer({
+      media: {
+        spotifyTrackName: async (url) => {
+          calls.spotifyUrl = url;
+          return 'Chờ Đợi Có Đáng Sợ by Andiez';
+        },
+        searchSoundCloud: async (ytdlp, query) => {
+          calls.query = query;
+          return { url: 'https://soundcloud.com/a/cho-doi', title: 'Chờ Đợi Có Đáng Sợ' };
+        },
+        expandPlaylistUrls: async (ytdlp, url, { limit }) => {
+          calls.expand = { url, limit };
+          // chỉ link dạng /sets/ mới là danh sách nhiều bài
+          return url.includes('/sets/') ? ['https://soundcloud.com/a/1', 'https://soundcloud.com/a/2'] : [url];
+        },
+        downloadDirectFile: async (url, options) => {
+          calls.download = { url, outDir: options?.outDir };
+          return { path: '/tmp/bai-hat.mp3', sizeBytes: 1024 };
+        },
+        probeDurationSeconds: async (ffmpeg, file) => {
+          calls.probed = file;
+          return 192;
+        },
+        ...mediaOverride,
+      },
+    });
+    return { player, calls };
+  }
+
+  it('link SoundCloud thường: trả về 1 bài, nguồn soundcloud', async () => {
+    const { player } = sourcesPlayer();
+    const inputs = await player.resolveInputs(parseMusicUrl('https://soundcloud.com/a/b'));
+    assert.equal(inputs.length, 1);
+    assert.equal(inputs[0].source, 'soundcloud');
+    assert.match(inputs[0].url, /soundcloud\.com\/a\/b/);
+  });
+
+  it('link Spotify: lấy tên bài rồi tìm bản trên SoundCloud (KHÔNG dùng YouTube)', async () => {
+    const { player, calls } = sourcesPlayer();
+    const inputs = await player.resolveInputs(parseMusicUrl('https://open.spotify.com/track/abc'));
+    assert.equal(calls.spotifyUrl, 'https://open.spotify.com/track/abc');
+    assert.equal(calls.query, 'Chờ Đợi Có Đáng Sợ by Andiez');
+    assert.equal(inputs[0].url, 'https://soundcloud.com/a/cho-doi');
+    assert.equal(inputs[0].source, 'soundcloud');
+    assert.ok(player.logger.lines.some((line) => line.includes('Spotify') && line.includes('SoundCloud')));
+  });
+
+  it('Spotify mà SoundCloud không có bài đó thì báo lỗi dễ hiểu', async () => {
+    const { player } = sourcesPlayer({ searchSoundCloud: async () => null });
+    await assert.rejects(
+      player.resolveInputs(parseMusicUrl('https://open.spotify.com/track/abc')),
+      /không tìm được bản này trên SoundCloud/i,
+    );
+  });
+
+  it('link set SoundCloud: mở thành nhiều bài để xếp hàng loạt', async () => {
+    const { player, calls } = sourcesPlayer();
+    const inputs = await player.resolveInputs(parseMusicUrl('https://soundcloud.com/a/sets/x'));
+    assert.equal(inputs.length, 2);
+    assert.equal(calls.expand.limit, 25, 'tối đa 25 bài mỗi lần');
+  });
+
+  it('link .mp3 trực tiếp: tải về máy rồi phát file (không cần yt-dlp)', async () => {
+    const { player, calls } = sourcesPlayer();
+    const inputs = await player.resolveInputs(parseMusicUrl('https://cdn.example.com/Bai%20Hat.mp3'));
+    assert.equal(calls.download.url, 'https://cdn.example.com/Bai%20Hat.mp3');
+    assert.equal(inputs[0].localFile, '/tmp/bai-hat.mp3');
+    assert.equal(inputs[0].duration, 192);
+    assert.equal(inputs[0].source, 'file');
+  });
+
+  it('file đính kèm: tải về, đọc thời lượng, xếp vào hàng đợi', async () => {
+    const { player, calls } = sourcesPlayer();
+    const result = await player.enqueueAttachment({
+      attachment: { url: 'https://cdn.discordapp.com/x/bai.mp3', name: 'Bai Hat.mp3', size: 2048 },
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '1',
+    });
+    assert.equal(calls.download.url, 'https://cdn.discordapp.com/x/bai.mp3');
+    assert.equal(calls.probed, '/tmp/bai-hat.mp3');
+    assert.equal(result.track.title, 'Bai Hat', 'bỏ đuôi .mp3 khỏi tên');
+    assert.equal(result.track.localRaw, true, 'đánh dấu là file thô cần chuyển mã');
+    assert.equal(result.track.duration, 192);
+  });
+
+  it('file đính kèm quá 25 MB thì từ chối', async () => {
+    const { player } = sourcesPlayer();
+    await assert.rejects(
+      player.enqueueAttachment({
+        attachment: { url: 'https://x/y.mp3', name: 'to.mp3', size: 30 * 1024 * 1024 },
+        guildId: GUILD,
+        guild: {},
+        channelId: '1',
+      }),
+      /tối đa 25 MB/,
+    );
+  });
+});
+
 describe('MusicPlayer — thanh tiến trình chạy đúng theo thời lượng bài', () => {
   function timedPlayer({ duration = 200 } = {}) {
     const voiceLib = fakeVoiceLib();

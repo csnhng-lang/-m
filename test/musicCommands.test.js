@@ -95,8 +95,10 @@ function fakeCtx({ libraryItems = [], overrides = {} } = {}) {
       },
       enqueue: async (input) => {
         calls.enqueued.push(input);
-        return { position: 1 };
+        return { position: 1, track: { title: 'Bài A' } };
       },
+      // link thường: trả về đúng 1 bài (Spotify/playlist do music.resolveInputs lo)
+      resolveInputs: async (parsed) => [{ url: parsed.url, source: parsed.source ?? 'tiktok' }],
     },
     ...overrides,
   };

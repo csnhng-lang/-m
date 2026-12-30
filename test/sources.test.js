@@ -1,0 +1,220 @@
+/**
+ * Test phần "nhiều nguồn nhạc": nhận link SoundCloud / Spotify / Bandcamp / file nhạc,
+ * chặn YouTube, đọc tên bài Spotify, tìm bản trên SoundCloud, mở playlist.
+ */
+
+import assert from 'node:assert/strict';
+import { promises as fsp } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { describe, it } from 'node:test';
+
+import {
+  downloadDirectFile,
+  expandPlaylistUrls,
+  probeDurationSeconds,
+  searchSoundCloud,
+  spotifyTrackName,
+} from '../src/media.js';
+import { parseMusicUrl } from '../src/music.js';
+
+describe('parseMusicUrl — nhận nhiều nguồn, chặn YouTube', () => {
+  it('TikTok vẫn như cũ', () => {
+    const parsed = parseMusicUrl('https://www.tiktok.com/@a/video/1');
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.source, 'tiktok');
+    assert.equal(parsed.kind, 'page');
+  });
+
+  it('SoundCloud: bài lẻ, link rút gọn, set', () => {
+    for (const link of [
+      'https://soundcloud.com/artist/track',
+      'https://on.soundcloud.com/abc123',
+      'https://soundcloud.com/artist/sets/playlist',
+    ]) {
+      const parsed = parseMusicUrl(link);
+      assert.equal(parsed.ok, true, link);
+      assert.equal(parsed.source, 'soundcloud');
+    }
+  });
+
+  it('Spotify, Bandcamp, Mixcloud, Audiomack', () => {
+    assert.equal(parseMusicUrl('https://open.spotify.com/track/abc').source, 'spotify');
+    assert.equal(parseMusicUrl('https://artist.bandcamp.com/track/abc').source, 'bandcamp');
+    assert.equal(parseMusicUrl('https://www.mixcloud.com/a/b/').source, 'mixcloud');
+    assert.equal(parseMusicUrl('https://audiomack.com/a/song/b').source, 'audiomack');
+  });
+
+  it('Link file nhạc trực tiếp thì nhận là file', () => {
+    for (const link of [
+      'https://cdn.example.com/bai-hat.mp3',
+      'https://example.com/music/Bai%20Hat.m4a',
+      'https://example.com/a.flac',
+    ]) {
+      const parsed = parseMusicUrl(link);
+      assert.equal(parsed.ok, true, link);
+      assert.equal(parsed.kind, 'file');
+      assert.equal(parsed.source, 'file');
+    }
+  });
+
+  it('YouTube bị chặn (theo yêu cầu)', () => {
+    for (const link of [
+      'https://www.youtube.com/watch?v=abc',
+      'https://youtu.be/abc',
+      'https://music.youtube.com/watch?v=abc',
+    ]) {
+      const parsed = parseMusicUrl(link);
+      assert.equal(parsed.ok, false);
+      assert.match(parsed.reason, /không phát nhạc từ YouTube/i);
+    }
+  });
+
+  it('trang lạ thì báo chưa hỗ trợ', () => {
+    const parsed = parseMusicUrl('https://example.com/bai-viet');
+    assert.equal(parsed.ok, false);
+    assert.match(parsed.reason, /chưa được hỗ trợ/i);
+  });
+});
+
+describe('spotifyTrackName — chỉ lấy tên bài (Spotify dùng DRM)', () => {
+  it('bóc tiền tố "Spotify Embed:" khỏi tiêu đề', async () => {
+    const name = await spotifyTrackName('https://open.spotify.com/track/x', {
+      fetchImpl: async (url) => {
+        assert.match(url, /open\.spotify\.com\/oembed/);
+        return {
+          ok: true,
+          json: async () => ({ title: 'Spotify Embed: Chờ Đợi Có Đáng Sợ by Andiez' }),
+        };
+      },
+    });
+    assert.equal(name, 'Chờ Đợi Có Đáng Sợ by Andiez');
+  });
+
+  it('Spotify lỗi thì báo lỗi rõ ràng', async () => {
+    await assert.rejects(
+      spotifyTrackName('https://open.spotify.com/track/x', {
+        fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({}) }),
+      }),
+      /HTTP 429/,
+    );
+  });
+});
+
+describe('searchSoundCloud — tìm bản thay thế cho Spotify', () => {
+  it('lấy link SoundCloud đầu tiên kèm tên bài', async () => {
+    const found = await searchSoundCloud('yt-dlp', 'Chờ Đợi Có Đáng Sợ', {
+      runner: async (command, args) => {
+        assert.ok(args.some((arg) => String(arg).startsWith('scsearch1:')), 'phải tìm trên SoundCloud');
+        assert.ok(!args.join(' ').includes('ytsearch'), 'KHÔNG được tìm trên YouTube');
+        return { code: 0, stdout: 'https://soundcloud.com/a/b\tChờ Đợi Có Đáng Sợ\n', stderr: '' };
+      },
+    });
+    assert.equal(found.url, 'https://soundcloud.com/a/b');
+    assert.equal(found.title, 'Chờ Đợi Có Đáng Sợ');
+  });
+
+  it('không tìm thấy thì trả null', async () => {
+    const found = await searchSoundCloud('yt-dlp', 'x', {
+      runner: async () => ({ code: 0, stdout: '', stderr: '' }),
+    });
+    assert.equal(found, null);
+  });
+});
+
+describe('expandPlaylistUrls', () => {
+  it('link set → nhiều link bài lẻ (giới hạn số bài)', async () => {
+    const urls = await expandPlaylistUrls('yt-dlp', 'https://soundcloud.com/a/sets/x', {
+      limit: 3,
+      runner: async () => ({
+        code: 0,
+        stdout: JSON.stringify({
+          _type: 'playlist',
+          entries: [
+            { webpage_url: 'https://soundcloud.com/a/1' },
+            { webpage_url: 'https://soundcloud.com/a/2' },
+            { webpage_url: 'https://soundcloud.com/a/3' },
+            { webpage_url: 'https://soundcloud.com/a/4' },
+          ],
+        }),
+        stderr: '',
+      }),
+    });
+    assert.deepEqual(urls, [
+      'https://soundcloud.com/a/1',
+      'https://soundcloud.com/a/2',
+      'https://soundcloud.com/a/3',
+    ]);
+  });
+
+  it('lỗi/không phải playlist thì trả lại chính link đó', async () => {
+    const urls = await expandPlaylistUrls('yt-dlp', 'https://soundcloud.com/a/b', {
+      runner: async () => ({ code: 1, stdout: '', stderr: 'boom' }),
+    });
+    assert.deepEqual(urls, ['https://soundcloud.com/a/b']);
+  });
+});
+
+describe('probeDurationSeconds', () => {
+  it('đọc "Duration: 00:03:12.34" từ ffmpeg', async () => {
+    const seconds = await probeDurationSeconds('ffmpeg', 'bai.mp3', {
+      runner: async () => ({
+        code: 0,
+        stdout: '',
+        stderr: 'Input #0, mp3\n  Duration: 00:03:12.34, start: 0.0, bitrate: 128 kb/s\n',
+      }),
+    });
+    assert.equal(seconds, 192.34);
+  });
+
+  it('không đọc được thì trả 0', async () => {
+    const seconds = await probeDurationSeconds('ffmpeg', 'x', {
+      runner: async () => ({ code: 1, stdout: '', stderr: 'no such file' }),
+    });
+    assert.equal(seconds, 0);
+  });
+});
+
+describe('downloadDirectFile — tải link .mp3 về máy', () => {
+  it('ghi file đúng nội dung', async () => {
+    const outDir = await fsp.mkdtemp(path.join(tmpdir(), 'music-dl-'));
+    const payload = Buffer.from('ID3-fake-mp3');
+    const saved = await downloadDirectFile('https://cdn.example.com/Bai%20Hat.mp3', {
+      outDir,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => String(payload.length) },
+        body: Readable.toWeb(Readable.from([payload])),
+      }),
+    });
+    assert.equal(saved.sizeBytes, payload.length);
+    assert.equal(await fsp.readFile(saved.path, 'utf8'), 'ID3-fake-mp3');
+    assert.match(saved.path, /\.mp3$/);
+    await fsp.rm(outDir, { recursive: true, force: true });
+  });
+
+  it('file quá lớn thì từ chối ngay từ header', async () => {
+    await assert.rejects(
+      downloadDirectFile('https://cdn.example.com/big.mp3', {
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          headers: { get: () => String(50 * 1024 * 1024) },
+          body: null,
+        }),
+      }),
+      /tối đa 25 MB/,
+    );
+  });
+
+  it('HTTP lỗi thì báo lỗi', async () => {
+    await assert.rejects(
+      downloadDirectFile('https://cdn.example.com/x.mp3', {
+        fetchImpl: async () => ({ ok: false, status: 404, headers: { get: () => null } }),
+      }),
+      /HTTP 404/,
+    );
+  });
+});

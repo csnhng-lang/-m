@@ -48,7 +48,9 @@ describe('commandData', () => {
     const command = byName('nhac');
     assert.ok(command);
     const names = command.options.map((option) => option.name);
-    assert.deepEqual(names, ['link', 'luu', 'hangdoi', 'bo', 'dung', 'roi']);
+    assert.deepEqual(names, ['link', 'file', 'luu', 'hangdoi', 'bo', 'dung', 'roi']);
+    const file = command.options.find((option) => option.name === 'file');
+    assert.equal(file.type, 11, 'file là ATTACHMENT (11) — nhận file nhạc trong máy');
     const link = command.options.find((option) => option.name === 'link');
     assert.equal(link.type, 3); // STRING
     assert.ok(!link.required);

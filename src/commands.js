@@ -151,12 +151,17 @@ export function commandData() {
   const nhac = guildOnly(
     new SlashCommandBuilder()
       .setName('nhac')
-      .setDescription('Phát nhạc trong kênh thoại từ link TikTok')
+      .setDescription('Phát nhạc: TikTok, SoundCloud, Spotify, Bandcamp… hoặc file nhạc (không nhận YouTube)')
       .addStringOption((option) =>
         option
           .setName('link')
-          .setDescription('Link video TikTok (dán link chia sẻ cũng được)')
+          .setDescription('Link TikTok / SoundCloud / Spotify / Bandcamp / Mixcloud / file .mp3…')
           .setMaxLength(500),
+      )
+      .addAttachmentOption((option) =>
+        option
+          .setName('file')
+          .setDescription('Hoặc tải file nhạc lên: mp3, m4a, wav, ogg, flac (tối đa 25 MB)'),
       )
       .addStringOption((option) =>
         option
@@ -762,12 +767,13 @@ async function replyMusic(interaction, embed) {
 /** `/nhac` — phát nhạc TikTok trong kênh thoại (có hàng đợi). */
 export async function handleMusicCommand(interaction, ctx) {
   const link = interaction.options.getString('link');
+  const file = interaction.options.getAttachment?.('file') ?? null;
   const showQueue = interaction.options.getBoolean('hangdoi') ?? false;
   const skip = interaction.options.getBoolean('bo') ?? false;
   const stop = interaction.options.getBoolean('dung') ?? false;
   const leave = interaction.options.getBoolean('roi') ?? false;
 
-  await interaction.deferReply({ flags: link ? undefined : MessageFlags.Ephemeral });
+  await interaction.deferReply({ flags: link || file ? undefined : MessageFlags.Ephemeral });
 
   const music = ctx.music ?? null;
   if (!music) {
@@ -829,6 +835,43 @@ export async function handleMusicCommand(interaction, ctx) {
     }
     music.skip(guildId);
     await replyMusic(interaction, buildSuccessEmbed('Đã bỏ bài đang phát.'));
+    return;
+  }
+
+  if (file) {
+    const stayChannel = ctx.settings?.get('stayChannelId') ?? ctx.config.voiceStayChannelId ?? null;
+    const memberChannel = interaction.member?.voice?.channelId ?? null;
+    const targetChannel = stayChannel ?? memberChannel;
+    if (!targetChannel) {
+      await replyMusic(
+        interaction,
+        buildErrorEmbed('Bạn chưa vào kênh thoại nào. Vào một kênh thoại rồi gõ lại.'),
+      );
+      return;
+    }
+    try {
+      const { position, track } = await music.enqueueAttachment({
+        attachment: file,
+        guildId,
+        guild: interaction.guild,
+        channelId: targetChannel,
+        adapterCreator: interaction.guild?.voiceAdapterCreator ?? null,
+        textChannelId: interaction.channelId,
+        requesterId: interaction.user.id,
+        requesterName: interaction.user.username,
+      });
+      await replyMusic(
+        interaction,
+        buildSuccessEmbed(
+          `Đã thêm file **${track.title}** vào hàng đợi (vị trí ${position}).\n` +
+            `Bot sẽ phát trong <#${targetChannel}> ngay khi xong.`,
+          { title: '🎵 Đã nhận file nhạc' },
+        ),
+      );
+      ctx.musicCardAnchors?.remember?.(guildId, interaction);
+    } catch (error) {
+      await replyMusic(interaction, buildErrorEmbed(error?.message ?? String(error)));
+    }
     return;
   }
 
@@ -906,20 +949,44 @@ export async function handleMusicCommand(interaction, ctx) {
   }
 
   try {
-    const { position } = await music.enqueue({
-      guildId,
-      guild: interaction.guild,
-      channelId,
-      adapterCreator: interaction.guild?.voiceAdapterCreator ?? null,
-      textChannelId: interaction.channelId,
-      url: parsed.url,
-      requesterId: interaction.user.id,
-      requesterName: interaction.user.username,
-    });
+    // Link có thể là playlist (SoundCloud set) / Spotify / link file → tách thành nhiều bài.
+    const inputs = await music.resolveInputs(parsed);
+    let position = 0;
+    let firstTrack = null;
+    for (const input of inputs) {
+      const result = await music.enqueue({
+        guildId,
+        guild: interaction.guild,
+        channelId,
+        adapterCreator: interaction.guild?.voiceAdapterCreator ?? null,
+        textChannelId: interaction.channelId,
+        requesterId: interaction.user.id,
+        requesterName: interaction.user.username,
+        ...input,
+      });
+      position = result.position;
+      firstTrack ??= result.track;
+    }
+
+    if (inputs.length > 1) {
+      await replyMusic(
+        interaction,
+        buildSuccessEmbed(
+          `Đã xếp **${inputs.length}** bài vào hàng đợi (bài cuối ở vị trí ${position}).\n` +
+            `Bot sẽ phát lần lượt trong <#${channelId}>.`,
+          { title: '🎵 Đã nhận danh sách' },
+        ),
+      );
+      ctx.musicCardAnchors?.remember?.(guildId, interaction);
+      return;
+    }
+
+    const sourceLabel =
+      parsed.source === 'spotify' ? ` (bản trên SoundCloud: **${firstTrack?.title ?? 'đang tìm'}**)` : '';
     await replyMusic(
       interaction,
       buildSuccessEmbed(
-        `Đã thêm bài vào hàng đợi (vị trí ${position}).\nĐang lấy nhạc — bot sẽ phát trong <#${channelId}> ngay khi xong, kèm thẻ có nút Tạm dừng / Tua / Bỏ bài.`,
+        `Đã thêm bài vào hàng đợi (vị trí ${position})${sourceLabel}.\nĐang lấy nhạc — bot sẽ phát trong <#${channelId}> ngay khi xong, kèm thẻ có nút Tạm dừng / Tua / Bỏ bài.`,
         { title: '🎵 Đã nhận link' },
       ),
     );
