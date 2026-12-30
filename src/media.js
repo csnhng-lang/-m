@@ -570,26 +570,51 @@ export async function spotifyTrackName(url, { fetchImpl = fetch, timeoutMs = 200
  * @returns {Promise<{url: string, title: string|null}|null>}
  */
 export async function searchSoundCloud(ytdlp, query, { runner = runProcess, timeoutMs = 60000 } = {}) {
+  const found = await searchSoundCloudCandidates(ytdlp, query, { limit: 1, runner, timeoutMs });
+  return found[0] ?? null;
+}
+
+/**
+ * Tìm **nhiều** bản trên SoundCloud cho cùng một tên bài.
+ *
+ * Vì sao cần nhiều: kết quả đầu tiên có thể là bản **DRM protected** hoặc preview — tải sẽ lỗi
+ * (`ERROR: [soundcloud] … This video is DRM protected`). Khi đó bot thử bản tiếp theo thay vì
+ * bỏ luôn cả bài.
+ *
+ * @returns {Promise<Array<{url: string, title: string|null, duration: number}>>}
+ */
+export async function searchSoundCloudCandidates(
+  ytdlp,
+  query,
+  { limit = 5, runner = runProcess, timeoutMs = 60000 } = {},
+) {
+  const count = Math.max(1, Math.min(10, Number(limit) || 5));
   const result = await runner(
     ytdlp,
     [
       '--no-warnings',
       '--no-playlist',
+      '--flat-playlist',
       '--skip-download',
       '--print',
-      '%(webpage_url)s\t%(title)s',
-      `scsearch1:${String(query).slice(0, 200)}`,
+      '%(webpage_url)s\t%(title)s\t%(duration)s',
+      `scsearch${count}:${String(query).slice(0, 200)}`,
     ],
     { timeoutMs },
   );
-  if (result.code !== 0) return null;
-  const line = String(result.stdout ?? '')
+  if (result.code !== 0) return [];
+  return String(result.stdout ?? '')
     .split('\n')
-    .map((item) => item.trim())
-    .find((item) => /^https?:\/\//i.test(item));
-  if (!line) return null;
-  const [url, title] = line.split('\t');
-  return { url: url.trim(), title: (title ?? '').trim() || null };
+    .map((line) => line.trim())
+    .filter((line) => /^https?:\/\//i.test(line))
+    .map((line) => {
+      const [url, title, duration] = line.split('\t');
+      return {
+        url: url.trim(),
+        title: (title ?? '').trim() || null,
+        duration: Number(duration) || 0,
+      };
+    });
 }
 
 /**

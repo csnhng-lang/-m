@@ -20,6 +20,7 @@ import {
   expandPlaylistUrls,
   probeDurationSeconds,
   searchSoundCloud,
+  searchSoundCloudCandidates,
   spotifyTrackName,
   ensureFfmpeg,
   ensureYtDlp,
@@ -145,6 +146,42 @@ export function translateMusicError(message) {
     return 'Bot chưa vào được kênh thoại.';
   }
   return text || 'Lỗi không rõ.';
+}
+
+/** Bỏ dấu tiếng Việt + ký tự lạ để so khớp tên bài. */
+export function normalizeTrackName(text) {
+  return String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Xếp hạng các bản SoundCloud tìm được so với tên bài cần phát.
+ *
+ * Nhờ vậy bot thử bản khớp nhất trước (và bỏ qua bản remix nếu người dùng không xin remix).
+ */
+export function rankSoundCloudCandidates(candidates, wantedTitle) {
+  const wanted = normalizeTrackName(wantedTitle);
+  const tokens = wanted.split(' ').filter((token) => token.length > 1);
+  const asksRemix = /\b(remix|mix|live|cover)\b/.test(wanted);
+  const list = Array.isArray(candidates) ? candidates.filter((item) => item?.url) : [];
+
+  return list
+    .map((item, index) => {
+      const name = normalizeTrackName(item.title);
+      let score = 0;
+      for (const token of tokens) if (name.includes(token)) score += 3;
+      if (name === wanted) score += 10;
+      if (!asksRemix && /\b(remix|cover|live)\b/.test(name)) score -= 4;
+      if (item.duration && item.duration < 20) score -= 3;
+      return { ...item, score, index };
+    })
+    .sort((a, b) => b.score - a.score || a.index - b.index);
 }
 
 export class MusicPlayer {
@@ -351,15 +388,43 @@ export class MusicPlayer {
 
     if (parsed.source === 'spotify') {
       const name = await this.media.spotifyTrackName(parsed.url);
-      const found = await this.media.searchSoundCloud(ytdlp, name);
-      if (!found) {
+      const search = this.media.searchSoundCloudCandidates ?? (async (...args) => {
+        const single = await this.media.searchSoundCloud(...args);
+        return single ? [single] : [];
+      });
+      const ranked = rankSoundCloudCandidates(await search(ytdlp, name, { limit: 5 }), name);
+      if (!ranked.length) {
         throw new Error(
           `Spotify chỉ cho lấy tên bài ("${name}") — bot không tìm được bản này trên SoundCloud. ` +
             'Sếp thử dán link SoundCloud của bài đó.',
         );
       }
-      this.logger?.info?.(`Nhạc: link Spotify "${name}" → phát bản SoundCloud: ${found.url}`);
-      return [{ url: found.url, source: 'soundcloud', title: found.title ?? name }];
+      // Thử lần lượt: bản đầu có thể là DRM/preview nên tải lỗi.
+      for (const candidate of ranked) {
+        try {
+          const info = await this.media.fetchInfo(ytdlp, candidate.url);
+          this.logger?.info?.(
+            `Nhạc: link Spotify "${name}" → phát bản SoundCloud: ${candidate.title ?? candidate.url}`,
+          );
+          return [
+            {
+              url: candidate.url,
+              source: 'soundcloud',
+              title: info?.title ?? candidate.title ?? name,
+            },
+          ];
+        } catch (error) {
+          this.logger?.warning?.(
+            `Nhạc: bản SoundCloud "${candidate.title ?? candidate.url}" không phát được (${
+              error?.message ?? error
+            }) — thử bản khác.`,
+          );
+        }
+      }
+      throw new Error(
+        `Spotify chỉ cho lấy tên bài ("${name}") — các bản tìm được trên SoundCloud đều không phát được. ` +
+          'Sếp thử dán link SoundCloud của bài đó.',
+      );
     }
 
     if (parsed.source === 'soundcloud' || parsed.source === 'bandcamp') {

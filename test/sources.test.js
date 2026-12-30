@@ -15,9 +15,10 @@ import {
   expandPlaylistUrls,
   probeDurationSeconds,
   searchSoundCloud,
+  searchSoundCloudCandidates,
   spotifyTrackName,
 } from '../src/media.js';
-import { parseMusicUrl } from '../src/music.js';
+import { normalizeTrackName, parseMusicUrl, rankSoundCloudCandidates } from '../src/music.js';
 
 describe('parseMusicUrl — nhận nhiều nguồn, chặn YouTube', () => {
   it('TikTok vẫn như cũ', () => {
@@ -120,6 +121,69 @@ describe('searchSoundCloud — tìm bản thay thế cho Spotify', () => {
       runner: async () => ({ code: 0, stdout: '', stderr: '' }),
     });
     assert.equal(found, null);
+  });
+});
+
+describe('searchSoundCloudCandidates — nhiều bản để thay thế bản DRM', () => {
+  const stdout = [
+    'https://soundcloud.com/a/1\tNever Gonna Give You Up\t212.5',
+    'https://soundcloud.com/a/2\tNever Gonna Give You Up (Remix)\t180',
+    '',
+  ].join('\n');
+
+  it('trả về NHIỀU bản kèm tên và thời lượng', async () => {
+    const list = await searchSoundCloudCandidates('yt-dlp', 'Never Gonna Give You Up', {
+      limit: 5,
+      runner: async (command, args) => {
+        assert.ok(args.some((arg) => String(arg).startsWith('scsearch5:')), 'phải xin 5 bản');
+        return { code: 0, stdout, stderr: '' };
+      },
+    });
+    assert.equal(list.length, 2);
+    assert.deepEqual(list[0], {
+      url: 'https://soundcloud.com/a/1',
+      title: 'Never Gonna Give You Up',
+      duration: 212.5,
+    });
+  });
+
+  it('yt-dlp lỗi hoặc không có kết quả thì trả mảng rỗng', async () => {
+    assert.deepEqual(
+      await searchSoundCloudCandidates('yt-dlp', 'x', { runner: async () => ({ code: 1, stdout: '', stderr: 'boom' }) }),
+      [],
+    );
+    assert.deepEqual(
+      await searchSoundCloudCandidates('yt-dlp', 'x', { runner: async () => ({ code: 0, stdout: '', stderr: '' }) }),
+      [],
+    );
+  });
+});
+
+describe('rankSoundCloudCandidates — xếp bản khớp lên trước', () => {
+  const candidates = [
+    { url: 'u1', title: 'Never Gonna Give You Up (Remix)', duration: 180 },
+    { url: 'u2', title: 'Never Gonna Give You Up', duration: 213 },
+    { url: 'u3', title: 'Bài khác hoàn toàn', duration: 200 },
+  ];
+
+  it('bản gốc lên trước bản remix khi không ai xin remix', () => {
+    const ranked = rankSoundCloudCandidates(candidates, 'Never Gonna Give You Up');
+    assert.equal(ranked[0].url, 'u2');
+  });
+
+  it('bỏ dấu tiếng Việt khi so khớp', () => {
+    assert.equal(normalizeTrackName('Chờ Đợi Có Đáng Sợ'), 'cho doi co dang so');
+    const ranked = rankSoundCloudCandidates(
+      [{ url: 'a', title: 'Cho Doi Co Dang So' }, { url: 'b', title: 'Khác' }],
+      'Chờ Đợi Có Đáng Sợ',
+    );
+    assert.equal(ranked[0].url, 'a');
+  });
+
+  it('giữ nguyên danh sách khi không có tên để so', () => {
+    assert.equal(rankSoundCloudCandidates([], 'x').length, 0);
+    const ranked = rankSoundCloudCandidates(candidates, '');
+    assert.equal(ranked.length, 3);
   });
 });
 

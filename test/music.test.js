@@ -623,6 +623,46 @@ describe('MusicPlayer — nhận nhiều nguồn nhạc', () => {
     );
   });
 
+  it('Spotify: bản SoundCloud đầu bị DRM thì tự thử bản kế tiếp', async () => {
+    const tried = [];
+    const { player } = sourcesPlayer({
+      searchSoundCloudCandidates: async () => [
+        { url: 'https://soundcloud.com/a/drm', title: 'Chờ Đợi Có Đáng Sợ', duration: 200 },
+        { url: 'https://soundcloud.com/a/ok', title: 'Chờ Đợi Có Đáng Sợ (bản gốc)', duration: 210 },
+      ],
+      fetchInfo: async (ytdlp, url) => {
+        tried.push(url);
+        if (url.includes('drm')) throw new Error('This video is DRM protected');
+        return { id: 'x', title: 'Chờ Đợi Có Đáng Sợ (bản gốc)', duration: 210, uploader: null, webpageUrl: url };
+      },
+    });
+
+    const inputs = await player.resolveInputs(parseMusicUrl('https://open.spotify.com/track/abc'));
+
+    assert.deepEqual(tried, ['https://soundcloud.com/a/drm', 'https://soundcloud.com/a/ok'], 'phải thử lần lượt');
+    assert.equal(inputs[0].url, 'https://soundcloud.com/a/ok', 'phát bản không DRM');
+    assert.equal(inputs[0].source, 'soundcloud');
+    assert.ok(
+      player.logger.lines.some((line) => line.includes('DRM')),
+      'phải ghi log vì sao bỏ bản đó',
+    );
+  });
+
+  it('Spotify: mọi bản tìm được đều hỏng thì báo lỗi rõ', async () => {
+    const { player } = sourcesPlayer({
+      searchSoundCloudCandidates: async () => [
+        { url: 'https://soundcloud.com/a/1', title: 'X', duration: 200 },
+      ],
+      fetchInfo: async () => {
+        throw new Error('This video is DRM protected');
+      },
+    });
+    await assert.rejects(
+      player.resolveInputs(parseMusicUrl('https://open.spotify.com/track/abc')),
+      /đều không phát được/i,
+    );
+  });
+
   it('link set SoundCloud: mở thành nhiều bài để xếp hàng loạt', async () => {
     const { player, calls } = sourcesPlayer();
     const inputs = await player.resolveInputs(parseMusicUrl('https://soundcloud.com/a/sets/x'));
