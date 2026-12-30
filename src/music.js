@@ -298,7 +298,8 @@ export class MusicPlayer {
       requesterId,
       requesterName,
       textChannelId: textChannelId ?? session.textChannelId,
-      files: [],
+      // File người dùng đưa (đính kèm / link .mp3) là file tạm — phát xong phải xoá, đừng để đầy đĩa.
+      files: localFile ? [localFile] : [],
     };
     session.tracks.push(track);
     session.textChannelId = track.textChannelId ?? session.textChannelId;

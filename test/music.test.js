@@ -652,6 +652,7 @@ describe('MusicPlayer — nhận nhiều nguồn nhạc', () => {
     assert.equal(result.track.title, 'Bai Hat', 'bỏ đuôi .mp3 khỏi tên');
     assert.equal(result.track.localRaw, true, 'đánh dấu là file thô cần chuyển mã');
     assert.equal(result.track.duration, 192);
+    assert.deepEqual(result.track.files, ['/tmp/bai-hat.mp3'], 'file tạm phải được dọn sau khi phát');
   });
 
   it('file đính kèm quá 25 MB thì từ chối', async () => {
