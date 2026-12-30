@@ -258,7 +258,7 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 |---|---|
 | TikTok | phát trực tiếp, có tiếng sau ~2–3 giây |
 | SoundCloud (bài lẻ, set/playlist) | tải rồi phát; link `sets/` được xếp **tối đa 25 bài** một lần |
-| Spotify (bài, album) | Spotify dùng **DRM** nên không lấy được file — bot đọc **tên bài** rồi tìm bản tương ứng trên **SoundCloud** (không dùng YouTube) |
+| Spotify (bài, album) | Spotify dùng **DRM** nên không lấy được file — bot đọc **tên bài** rồi tìm bản tương ứng trên **SoundCloud** (không dùng YouTube). Bản tìm được mà là **DRM protected**/preview thì bot **tự thử bản kế tiếp** |
 | Bandcamp · Mixcloud · Audiomack | tải rồi phát |
 | File nhạc | đính kèm vào lệnh (`file:`) hoặc dán link `.mp3/.m4a/.aac/.ogg/.opus/.wav/.flac` — tối đa **25 MB** |
 | **YouTube** | **KHÔNG phát** (bot báo "không phát nhạc từ YouTube") |
