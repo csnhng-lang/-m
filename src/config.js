@@ -226,6 +226,9 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 5, { minimum: 0 }),
     // Bài ngắn hơn mức này (phút) thì phát TRỰC TIẾP, không tải file. 0 = luôn tải file.
     musicStreamMaxMinutes: getInt(env, 'MUSIC_STREAM_MAX_MINUTES', 120, { minimum: 0 }),
+    // Spotify không cho tải nhạc (DRM). Có 2 khoá này bot mới đọc được album/playlist Spotify.
+    spotifyClientId: String(env.SPOTIFY_CLIENT_ID ?? '').trim() || null,
+    spotifyClientSecret: String(env.SPOTIFY_CLIENT_SECRET ?? '').trim() || null,
     // Tự xoá thẻ nhạc khi bài hát kết thúc / bị dừng (KHÔNG xoá khi tạm dừng)
     musicCardAutoDelete: getBool(env, 'MUSIC_CARD_AUTO_DELETE', true),
     // Hết hàng đợi thì chờ bao nhiêu giây rồi xoá thẻ (0 = xoá ngay)
@@ -266,6 +269,8 @@ export function redactConfig(config) {
     musicLibraryMax: config.musicLibraryMax,
     musicNowPlayingRefreshSeconds: config.musicNowPlayingRefreshSeconds,
     musicStreamMaxMinutes: config.musicStreamMaxMinutes,
+    spotifyClientId: config.spotifyClientId,
+    spotifyClientSecret: config.spotifyClientSecret,
     musicCardAutoDelete: config.musicCardAutoDelete,
     musicCardDeleteDelaySeconds: config.musicCardDeleteDelaySeconds,
     voiceStayChannelId: config.voiceStayChannelId,

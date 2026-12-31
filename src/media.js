@@ -508,6 +508,13 @@ export async function downloadDirectFile(
   try {
     const response = await fetchImpl(url, { signal: controller.signal, redirect: 'follow' });
     if (!response.ok) throw new Error(`Tải file thất bại (HTTP ${response.status}).`);
+    // Chặn trường hợp link công khai chuyển hướng vào máy chủ nội bộ.
+    try {
+      const finalHost = new URL(response.url ?? url).hostname;
+      if (isPrivateHost(finalHost)) throw new Error('Link trỏ vào mạng nội bộ — không tải.');
+    } catch (error) {
+      if (/nội bộ/.test(String(error?.message))) throw error;
+    }
     const length = Number(response.headers?.get?.('content-length') ?? 0);
     if (length && length > maxBytes) {
       throw new Error(`File lớn ${(length / 1024 / 1024).toFixed(1)} MB — chỉ nhận tối đa 25 MB.`);
@@ -560,6 +567,141 @@ export async function spotifyTrackName(url, { fetchImpl = fetch, timeoutMs = 200
     const title = String(data?.title ?? '').replace(/^Spotify Embed:\s*/i, '').trim();
     if (!title) throw new Error('Không đọc được tên bài từ Spotify.');
     return title.slice(0, 200);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Chặn link trỏ vào máy chủ nội bộ (chống bị lợi dụng để dò mạng). */
+export function isPrivateHost(host) {
+  const name = String(host ?? '').toLowerCase();
+  if (!name) return true;
+  if (name === 'localhost' || name.endsWith('.localhost') || name.endsWith('.local')) return true;
+  if (name === '::1' || name.startsWith('127.') || name === '0.0.0.0') return true;
+  if (/^10\./.test(name) || /^192\.168\./.test(name)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(name) || /^169\.254\./.test(name)) return true;
+  return false;
+}
+
+function spotifyUrlParts(url) {
+  try {
+    const parsed = new URL(String(url));
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    const index = parts.findIndex((part) => ['track', 'album', 'playlist', 'artist', 'episode'].includes(part));
+    if (index === -1 || !parts[index + 1]) return null;
+    return { type: parts[index], id: parts[index + 1].split('?')[0] };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lấy **nhiều** bài từ Spotify.
+ *
+ * - Link track: chỉ cần oEmbed công khai (không cần tài khoản) — như `spotifyTrackName`.
+ * - Link album/playlist: **bắt buộc** có `SPOTIFY_CLIENT_ID` + `SPOTIFY_CLIENT_SECRET`, vì oEmbed
+ *   không trả về danh sách bài.
+ *
+ * @returns {Promise<Array<{title: string, artist: string|null, duration: number, thumbnail: string|null}>>}
+ */
+export async function spotifyTracks(
+  url,
+  { fetchImpl = fetch, clientId = null, clientSecret = null, maxTracks = 25, timeoutMs = 25000 } = {},
+) {
+  const parts = spotifyUrlParts(url);
+  if (!parts) throw new Error('Link Spotify không hợp lệ.');
+
+  if (parts.type === 'track' || !clientId || !clientSecret) {
+    if (parts.type !== 'track') {
+      throw new Error(
+        `Link ${parts.type === 'album' ? 'album' : 'playlist'} Spotify cần SPOTIFY_CLIENT_ID và ` +
+          'SPOTIFY_CLIENT_SECRET mới đọc được danh sách bài. Chưa có thì sếp dán link từng bài.',
+      );
+    }
+    const title = await spotifyTrackName(url, { fetchImpl, timeoutMs });
+    return [{ title, artist: null, duration: 0, thumbnail: null }];
+  }
+
+  const auth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+  const tokenResponse = await fetchImpl('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: `Basic ${auth}` },
+    body: 'grant_type=client_credentials',
+  });
+  if (!tokenResponse.ok) {
+    throw new Error('Không lấy được token Spotify — kiểm tra SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET.');
+  }
+  const { access_token: token } = await tokenResponse.json();
+  const headers = { authorization: `Bearer ${token}` };
+
+  const endpoint =
+    parts.type === 'album'
+      ? `https://api.spotify.com/v1/albums/${parts.id}/tracks?limit=${Math.min(50, maxTracks)}`
+      : `https://api.spotify.com/v1/playlists/${parts.id}/tracks?limit=${Math.min(50, maxTracks)}`;
+  const response = await fetchImpl(endpoint, { headers });
+  if (!response.ok) throw new Error(`Spotify trả về HTTP ${response.status} cho link này.`);
+  const data = await response.json();
+  return (data.items ?? [])
+    .map((item) => item.track ?? item)
+    .filter((item) => item?.name)
+    .slice(0, maxTracks)
+    .map((item) => ({
+      title: item.name,
+      artist: (item.artists ?? []).map((artist) => artist.name).join(', ') || null,
+      duration: Math.round((Number(item.duration_ms) || 0) / 1000),
+      thumbnail: item.album?.images?.[0]?.url ?? null,
+    }));
+}
+
+/**
+ * Lấy thông tin bài từ **Deezer** (API công khai, không cần khoá).
+ *
+ * Deezer cũng dùng DRM nên chỉ lấy được tên bài + ca sĩ rồi tìm bản trên SoundCloud.
+ *
+ * @returns {Promise<Array<{title: string, artist: string|null, duration: number, thumbnail: string|null}>>}
+ */
+export async function deezerTracks(url, { fetchImpl = fetch, maxTracks = 25, timeoutMs = 20000 } = {}) {
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(String(url));
+  } catch {
+    throw new Error('Link Deezer không hợp lệ.');
+  }
+  // link.deezer.com/... => theo chuyển hướng để biết là track hay album
+  let target = parsedUrl;
+  if (parsedUrl.hostname.startsWith('link.')) {
+    const response = await fetchImpl(String(url), { redirect: 'follow' });
+    const finalUrl = response?.url ?? '';
+    if (!finalUrl) throw new Error('Không mở được link Deezer rút gọn.');
+    target = new URL(finalUrl);
+  }
+
+  const parts = target.pathname.split('/').filter(Boolean);
+  const typeIndex = parts.findIndex((part) => ['track', 'album', 'playlist'].includes(part));
+  if (typeIndex === -1 || !parts[typeIndex + 1]) throw new Error('Link Deezer không hợp lệ.');
+  const type = parts[typeIndex];
+  const id = parts[typeIndex + 1].split('?')[0].replace(/\D/g, '');
+  if (!id) throw new Error('Link Deezer không có mã bài.');
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  timer?.unref?.();
+  try {
+    const response = await fetchImpl(`https://api.deezer.com/${type}/${id}`, { signal: controller.signal });
+    if (!response.ok) throw new Error(`Deezer trả về HTTP ${response.status}.`);
+    const data = await response.json();
+    if (data?.error) throw new Error(`Deezer báo lỗi: ${data.error.message ?? 'không rõ'}.`);
+
+    const pick = (item) => ({
+      title: String(item.title ?? item.name ?? '').slice(0, 200) || 'Không rõ tên',
+      artist: item.artist?.name ?? null,
+      duration: Math.round(Number(item.duration) || 0),
+      thumbnail: item.album?.cover_xl ?? item.cover_xl ?? null,
+    });
+
+    if (type === 'track') return [pick(data)];
+    const list = data.tracks?.data ?? [];
+    return list.slice(0, maxTracks).map(pick);
   } finally {
     clearTimeout(timer);
   }

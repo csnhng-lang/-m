@@ -211,6 +211,8 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `MUSIC_ENABLED` | `true` | Bật tính năng phát nhạc TikTok (`/nhac`) |
 | `MUSIC_MAX_MINUTES` | `120` | Video dài hơn mức này sẽ bị bỏ qua (mặc định **2 giờ**) |
 | `MUSIC_MAX_QUEUE` | `20` | Số bài tối đa trong hàng đợi |
+| `SPOTIFY_CLIENT_ID` | *(trống)* | Chỉ cần khi muốn đọc **album/playlist Spotify** (tạo app miễn phí ở Spotify Developer Dashboard) |
+| `SPOTIFY_CLIENT_SECRET` | *(trống)* | Đi kèm Client ID ở trên |
 | `MUSIC_STREAM_MAX_MINUTES` | `120` | Bài **ngắn hơn** mức này thì **phát trực tiếp** (không tải file, có tiếng sau ~2–3 giây). Mặc định `120` = mọi bài đều phát trực tiếp; hạ xuống (VD `15`) nếu muốn bài dài tải file cho tua mượt; `0` = luôn tải file |
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
 | `MUSIC_LIBRARY_DIR` | `data/music-library` | Kho nhạc đã lưu (file `.ogg` + danh mục) |
@@ -260,6 +262,7 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | SoundCloud (bài lẻ, set/playlist) | tải rồi phát; link `sets/` được xếp **tối đa 25 bài** một lần |
 | Spotify (bài, album) | Spotify dùng **DRM** nên không lấy được file — bot đọc **tên bài** rồi tìm bản tương ứng trên **SoundCloud** (không dùng YouTube). Bản tìm được mà là **DRM protected**/preview thì bot **tự thử bản kế tiếp** |
 | Bandcamp · Mixcloud · Audiomack | tải rồi phát |
+| Deezer (bài, album) | cũng là **DRM** như Spotify — bot đọc tên bài + ca sĩ qua API công khai của Deezer rồi tìm bản trên **SoundCloud** |
 | File nhạc | đính kèm vào lệnh (`file:`) hoặc dán link `.mp3/.m4a/.aac/.ogg/.opus/.wav/.flac` — tối đa **25 MB** |
 | **YouTube** | **KHÔNG phát** (bot báo "không phát nhạc từ YouTube") |
 

@@ -13,6 +13,7 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 
 import { MusicLibrary, formatBytes } from './musicLibrary.js';
+import { isPrivateHost } from './media.js';
 
 import {
   downloadAudio,
@@ -53,6 +54,7 @@ export const MUSIC_SOURCES = {
   mixcloud: ['mixcloud.com', 'www.mixcloud.com'],
   audiomack: ['audiomack.com', 'www.audiomack.com'],
   spotify: ['open.spotify.com', 'play.spotify.com', 'spotify.link'],
+  deezer: ['deezer.com', 'www.deezer.com', 'link.deezer.com'],
 };
 
 /** Trang KHÔNG phát (YouTube theo yêu cầu của chủ bot). */
@@ -101,6 +103,9 @@ export function parseMusicUrl(input) {
   }
 
   const host = url.hostname.toLowerCase();
+  if (isPrivateHost(host)) {
+    return { ok: false, reason: 'Không nhận link trỏ vào mạng nội bộ (localhost, 192.168…).' };
+  }
   if (hostMatches(host, BLOCKED_HOSTS)) {
     return { ok: false, reason: 'Bot không phát nhạc từ YouTube — sếp dùng link TikTok, SoundCloud, Spotify hoặc file nhạc.' };
   }
@@ -386,45 +391,63 @@ export class MusicPlayer {
       return [{ localFile: downloaded.path, title: name, duration, source: 'file' }];
     }
 
-    if (parsed.source === 'spotify') {
-      const name = await this.media.spotifyTrackName(parsed.url);
-      const search = this.media.searchSoundCloudCandidates ?? (async (...args) => {
-        const single = await this.media.searchSoundCloud(...args);
-        return single ? [single] : [];
-      });
-      const ranked = rankSoundCloudCandidates(await search(ytdlp, name, { limit: 5 }), name);
-      if (!ranked.length) {
+    if (parsed.source === 'spotify' || parsed.source === 'deezer') {
+      const label = parsed.source === 'spotify' ? 'Spotify' : 'Deezer';
+      let items;
+      if (parsed.source === 'spotify') {
+        if (typeof this.media.spotifyTracks === 'function') {
+          items = await this.media.spotifyTracks(parsed.url, {
+            clientId: this.config.spotifyClientId ?? null,
+            clientSecret: this.config.spotifyClientSecret ?? null,
+            maxTracks: limit,
+          });
+        } else {
+          // Bản cũ chỉ đọc được tên bài đơn lẻ.
+          const title = await this.media.spotifyTrackName(parsed.url);
+          items = [{ title, artist: null, duration: 0, thumbnail: null }];
+        }
+      } else {
+        items = await this.media.deezerTracks(parsed.url, { maxTracks: limit });
+      }
+
+      const inputs = [];
+      const missing = [];
+      let sawCandidates = false;
+      for (const item of items.slice(0, limit)) {
+        const query = [item.title, item.artist].filter(Boolean).join(' ');
+        const result = await this.#findOnSoundCloud(query, { ytdlp });
+        if (result.candidates > 0) sawCandidates = true;
+        const hit = result.hit;
+        if (!hit) {
+          missing.push(query);
+          continue;
+        }
+        inputs.push({
+          url: hit.candidate.url,
+          source: 'soundcloud',
+          title: hit.info?.title ?? item.title,
+          sourceLabel: label,
+          thumbnail: item.thumbnail ?? null,
+        });
+        if (inputs.length >= limit) break;
+      }
+
+      if (!inputs.length) {
+        const reason = sawCandidates
+          ? 'các bản tìm được trên SoundCloud đều không phát được'
+          : 'bot không tìm được bản này trên SoundCloud';
         throw new Error(
-          `Spotify chỉ cho lấy tên bài ("${name}") — bot không tìm được bản này trên SoundCloud. ` +
-            'Sếp thử dán link SoundCloud của bài đó.',
+          `${label} chỉ cho lấy tên bài (DRM) — ${reason}` +
+            (missing.length ? ` (đã thử: ${missing.slice(0, 3).join('; ')})` : '') +
+            '. Sếp thử dán link SoundCloud của bài đó.',
         );
       }
-      // Thử lần lượt: bản đầu có thể là DRM/preview nên tải lỗi.
-      for (const candidate of ranked) {
-        try {
-          const info = await this.media.fetchInfo(ytdlp, candidate.url);
-          this.logger?.info?.(
-            `Nhạc: link Spotify "${name}" → phát bản SoundCloud: ${candidate.title ?? candidate.url}`,
-          );
-          return [
-            {
-              url: candidate.url,
-              source: 'soundcloud',
-              title: info?.title ?? candidate.title ?? name,
-            },
-          ];
-        } catch (error) {
-          this.logger?.warning?.(
-            `Nhạc: bản SoundCloud "${candidate.title ?? candidate.url}" không phát được (${
-              error?.message ?? error
-            }) — thử bản khác.`,
-          );
-        }
-      }
-      throw new Error(
-        `Spotify chỉ cho lấy tên bài ("${name}") — các bản tìm được trên SoundCloud đều không phát được. ` +
-          'Sếp thử dán link SoundCloud của bài đó.',
+      this.logger?.info?.(
+        `Nhạc: ${label} → ${inputs.length} bài phát qua SoundCloud` +
+          (missing.length ? ` (không tìm thấy ${missing.length} bài)` : '') +
+          '.',
       );
+      return inputs;
     }
 
     if (parsed.source === 'soundcloud' || parsed.source === 'bandcamp') {
@@ -436,6 +459,37 @@ export class MusicPlayer {
     }
 
     return [{ url: parsed.url, source: parsed.source }];
+  }
+
+  /**
+   * Tìm bản nhạc phát được trên SoundCloud cho một tên bài.
+   * Thử lần lượt các bản khớp nhất — bản đầu có thể là DRM/preview nên tải lỗi.
+   *
+   * @returns {Promise<{candidate: object, info: object|null}|null>}
+   */
+  async #findOnSoundCloud(name, { ytdlp } = {}) {
+    if (!name) return { hit: null, candidates: 0 };
+    const search =
+      this.media.searchSoundCloudCandidates ??
+      (async (...args) => {
+        const single = await this.media.searchSoundCloud(...args);
+        return single ? [single] : [];
+      });
+    const ranked = rankSoundCloudCandidates(await search(ytdlp, name, { limit: 5 }), name);
+
+    for (const candidate of ranked) {
+      try {
+        const info = await this.media.fetchInfo(ytdlp, candidate.url);
+        return { hit: { candidate, info }, candidates: ranked.length };
+      } catch (error) {
+        this.logger?.warning?.(
+          `Nhạc: bản SoundCloud "${candidate.title ?? candidate.url}" không phát được (${
+            error?.message ?? error
+          }) — thử bản khác.`,
+        );
+      }
+    }
+    return { hit: null, candidates: ranked.length };
   }
 
   /**

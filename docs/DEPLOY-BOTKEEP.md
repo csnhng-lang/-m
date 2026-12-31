@@ -248,6 +248,9 @@ MUSIC_MAX_QUEUE=20
 # Bài ngắn hơn mức này (phút) thì phát TRỰC TIẾP, không tải file.
 # 120 = mọi bài đều phát trực tiếp; hạ 15 nếu muốn bài dài tải file cho tua mượt; 0 = luôn tải file
 MUSIC_STREAM_MAX_MINUTES=120
+# Chỉ cần khi muốn đọc album/playlist Spotify (Spotify Developer Dashboard, miễn phí)
+SPOTIFY_CLIENT_ID=
+SPOTIFY_CLIENT_SECRET=
 MUSIC_LIBRARY_DIR=data/music-library
 MUSIC_LIBRARY_MAX=200
 # Cập nhật thanh tiến trình mỗi 5 giây => thanh nhích đều như đang chạy (0 = tắt)

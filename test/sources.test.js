@@ -11,12 +11,15 @@ import { Readable } from 'node:stream';
 import { describe, it } from 'node:test';
 
 import {
+  deezerTracks,
   downloadDirectFile,
   expandPlaylistUrls,
+  isPrivateHost,
   probeDurationSeconds,
   searchSoundCloud,
   searchSoundCloudCandidates,
   spotifyTrackName,
+  spotifyTracks,
 } from '../src/media.js';
 import { normalizeTrackName, parseMusicUrl, rankSoundCloudCandidates } from '../src/music.js';
 
@@ -280,5 +283,127 @@ describe('downloadDirectFile — tải link .mp3 về máy', () => {
       }),
       /HTTP 404/,
     );
+  });
+});
+
+describe('isPrivateHost — chặn link mạng nội bộ', () => {
+  it('nhận ra localhost và dải IP riêng', () => {
+    for (const host of ['localhost', '127.0.0.1', '10.0.0.5', '192.168.1.1', '172.16.9.9', '169.254.1.1', '::1']) {
+      assert.equal(isPrivateHost(host), true, host);
+    }
+    assert.equal(isPrivateHost('soundcloud.com'), false);
+    assert.equal(isPrivateHost('172.32.0.1'), false, '172.32 không thuộc dải riêng');
+  });
+
+  it('parseMusicUrl từ chối link nội bộ', () => {
+    for (const link of ['http://localhost:3000/a.mp3', 'http://192.168.0.9/b.mp3', 'http://127.0.0.1/x']) {
+      const parsed = parseMusicUrl(link);
+      assert.equal(parsed.ok, false, link);
+      assert.match(parsed.reason, /nội bộ/);
+    }
+  });
+
+  it('downloadDirectFile từ chối khi bị chuyển hướng vào mạng nội bộ', async () => {
+    await assert.rejects(
+      downloadDirectFile('https://cdn.example.com/a.mp3', {
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          url: 'http://192.168.0.10/evil.mp3',
+          headers: { get: () => null },
+          body: Readable.from([Buffer.from('x')]),
+        }),
+      }),
+      /nội bộ/,
+    );
+  });
+});
+
+describe('Deezer — đọc thông tin bài (API công khai)', () => {
+  it('link bài lẻ: lấy tên, ca sĩ, thời lượng, ảnh', async () => {
+    const tracks = await deezerTracks('https://www.deezer.com/track/3135556', {
+      fetchImpl: async () => ({
+        ok: true,
+        json: async () => ({
+          title: 'Harder, Better, Faster, Stronger',
+          duration: 224,
+          artist: { name: 'Daft Punk' },
+          album: { cover_xl: 'https://cdn-images.deezer.com/x.jpg' },
+        }),
+      }),
+    });
+    assert.equal(tracks.length, 1);
+    assert.equal(tracks[0].title, 'Harder, Better, Faster, Stronger');
+    assert.equal(tracks[0].artist, 'Daft Punk');
+    assert.equal(tracks[0].duration, 224);
+  });
+
+  it('link album: lấy danh sách bài', async () => {
+    const tracks = await deezerTracks('https://www.deezer.com/album/302127', {
+      fetchImpl: async () => ({
+        ok: true,
+        json: async () => ({
+          title: 'Discovery',
+          tracks: { data: [{ title: 'One More Time', duration: 320 }, { title: 'Aerodynamic', duration: 212 }] },
+        }),
+      }),
+    });
+    assert.equal(tracks.length, 2);
+    assert.equal(tracks[0].title, 'One More Time');
+  });
+
+  it('Deezer báo lỗi thì nói rõ', async () => {
+    await assert.rejects(
+      deezerTracks('https://www.deezer.com/track/1', {
+        fetchImpl: async () => ({ ok: true, json: async () => ({ error: { message: 'no data' } }) }),
+      }),
+      /Deezer báo lỗi/,
+    );
+  });
+});
+
+describe('spotifyTracks — nhiều bài từ Spotify', () => {
+  it('không có API key: link bài lẻ vẫn đọc được qua oEmbed', async () => {
+    const tracks = await spotifyTracks('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT', {
+      fetchImpl: async () => ({ ok: true, json: async () => ({ title: 'Spotify Embed: Chờ Đợi Có Đáng Sợ' }) }),
+    });
+    assert.equal(tracks.length, 1);
+    assert.equal(tracks[0].title, 'Chờ Đợi Có Đáng Sợ');
+  });
+
+  it('không có API key: album/playlist báo cần 2 biến môi trường', async () => {
+    await assert.rejects(
+      spotifyTracks('https://open.spotify.com/album/1abcDEF2345', { fetchImpl: async () => ({ ok: true }) }),
+      /SPOTIFY_CLIENT_ID/,
+    );
+  });
+
+  it('có API key: album trả về danh sách bài đầy đủ', async () => {
+    const calls = [];
+    const tracks = await spotifyTracks('https://open.spotify.com/album/1abcDEF2345', {
+      clientId: 'id',
+      clientSecret: 'secret',
+      fetchImpl: async (url) => {
+        calls.push(String(url));
+        if (String(url).includes('accounts.spotify.com')) {
+          return { ok: true, json: async () => ({ access_token: 't' }) };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            items: [
+              { name: 'Bài Một', duration_ms: 200000, artists: [{ name: 'Ca Sĩ' }], album: { images: [{ url: 'https://i/x.jpg' }] } },
+              { name: 'Bài Hai', duration_ms: 180000, artists: [] },
+            ],
+          }),
+        };
+      },
+      maxTracks: 5,
+    });
+    assert.equal(tracks.length, 2);
+    assert.equal(tracks[0].title, 'Bài Một');
+    assert.equal(tracks[0].duration, 200);
+    assert.equal(tracks[0].thumbnail, 'https://i/x.jpg');
+    assert.ok(calls.some((url) => url.includes('/albums/1abcDEF2345/tracks')));
   });
 });
