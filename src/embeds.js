@@ -573,7 +573,7 @@ export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled 
     )
     .addFields({ name: 'Cách dùng', value: triggers[mentionTrigger] ?? triggers.bot, inline: false })
     .addFields({
-      name: 'Lệnh slash',
+      name: 'Lệnh',
       value:
         '`/whois user:@ai_do` — xem hồ sơ\n' +
         '`/taikhoan list user:@ai_do` — liệt kê tài khoản đã lưu\n' +
@@ -587,6 +587,14 @@ export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled 
         '`/luunhac` — xem kho nhạc · `/luunhac xoa:<mã>` — xoá · `/nhac luu:<mã>` — phát lại\n' +
         '`/ngatketnoi` `/chuyenkenh` — ngắt kết nối / chuyển người sang kênh thoại khác (kèm lý do)\n' +
         '`/help` — trợ giúp này',
+      inline: false,
+    })
+    .addFields({
+      name: 'Lệnh gõ chữ (nhanh trên điện thoại)',
+      value:
+        '`!p <link TikTok/YouTube/SoundCloud/Spotify…>` — phát link\n' +
+        '`!p <tên bài>` — tự tìm rồi phát · hoặc gửi kèm **file nhạc** sau `!p`\n' +
+        '`!p bo` bỏ bài · `!p dung` dừng · `!p roi` rời kênh · `!p` hàng đợi · `!p kho` kho nhạc',
       inline: false,
     })
     .setFooter({ text: 'Dữ liệu do server tự quản lý · không chia sẻ ra ngoài' });

@@ -21,7 +21,13 @@ import {
   PermissionFlagsBits,
 } from 'discord.js';
 
-import { CONTEXT_MENU_NAME, commandData, handleInteraction } from './commands.js';
+import {
+  CONTEXT_MENU_NAME,
+  commandData,
+  handleInteraction,
+  handleLibraryCommand,
+  handleMusicCommand,
+} from './commands.js';
 import { ConfigError, fromEnv, loadDotenv, loadTokenFile, redactConfig } from './config.js';
 import {
   buildErrorEmbed,
@@ -40,6 +46,7 @@ import { SettingsStore } from './settings.js';
 import { PendingVoiceActions } from './voiceActions.js';
 import { VoiceStay } from './voiceStay.js';
 import { MusicPlayer } from './music.js';
+import { MUSIC_PREFIXES, MessageMusicInteraction, parseMusicPrefixCommand } from './musicPrefix.js';
 import { MusicCardAnchors, deleteCardReply, editCardReply } from './musicCard.js';
 import { sendWithFallback } from './musicNotify.js';
 import { renderProgressBarPng } from './progressImage.js';
@@ -86,7 +93,10 @@ export function buildIntents(config) {
     GatewayIntentBits.GuildMembers, // cần cho vai trò / ngày vào server
     GatewayIntentBits.GuildMessages,
   ];
-  if (config.mentionTrigger !== 'off') intents.push(GatewayIntentBits.MessageContent);
+  // Cần đọc nội dung tin nhắn khi: bot trả lời theo mention, HOẶC có lệnh nhạc gõ chữ (`!p`).
+  if (config.mentionTrigger !== 'off' || (config.musicPrefixes ?? []).length) {
+    intents.push(GatewayIntentBits.MessageContent);
+  }
   // Kênh thoại luôn được theo dõi (intent thường, không cần bật ở Portal).
   intents.push(GatewayIntentBits.GuildVoiceStates);
   if (config.presenceIntent) intents.push(GatewayIntentBits.GuildPresences);
@@ -974,12 +984,72 @@ export class AccountBot {
     return false;
   }
 
+  /**
+   * Xử lý lệnh nhạc gõ chữ (`!p …`).
+   *
+   * Dùng lại **nguyên vẹn** `handleMusicCommand` của `/nhac` nhờ lớp `MessageMusicInteraction`,
+   * nên hàng đợi, thẻ điều khiển, thanh tiến trình, kho nhạc hoạt động y như lệnh `/`.
+   */
+  async #onMusicPrefix(message, parsed) {
+    const music = this.music;
+    if (!music) {
+      await message
+        .reply({ embeds: [buildErrorEmbed('Tính năng phát nhạc chưa bật trên bot này.')] })
+        .catch(() => {});
+      return;
+    }
+
+    // File nhạc đính kèm kèm theo tin nhắn (nếu có).
+    const first = message.attachments?.first?.() ?? null;
+    const attachment = first
+      ? {
+          url: first.url,
+          size: first.size,
+          name: first.name ?? null,
+          contentType: first.contentType ?? null,
+        }
+      : null;
+
+    const adapter = new MessageMusicInteraction(message, {
+      action: parsed.action,
+      link: parsed.action === 'play' ? parsed.link : null,
+      savedId: parsed.savedId,
+      attachment,
+      logger: this.logger,
+      flow: parsed,
+    });
+
+    try {
+      // `!p kho` (không kèm mã bài) => xem kho nhạc; còn lại dùng chung logic với /nhac.
+      if (parsed.action === 'saved' && !parsed.savedId) {
+        await handleLibraryCommand(adapter, this.ctx);
+      } else {
+        await handleMusicCommand(adapter, this.ctx);
+      }
+    } catch (error) {
+      this.logger.warning?.(`Nhạc: lệnh \"${parsed.prefix}\" lỗi (${error?.message ?? error}).`);
+      await message
+        .reply({ embeds: [buildErrorEmbed(error?.message ?? String(error))] })
+        .catch(() => {});
+    }
+  }
+
   // --- mention ----------------------------------------------------------- //
   async #onMessage(message) {
     if (!message.inGuild() || message.author.bot) return;
     if (message.author.id === this.client.user.id) return;
 
     const content = message.content ?? '';
+
+    // Lệnh nhạc gõ chữ: `!p <link | tên bài | kèm file>`, `!p bo`, `!p dung`, `!p roi`, `!p`…
+    const musicCall = parseMusicPrefixCommand(content, {
+      prefixes: this.config.musicPrefixes?.length ? this.config.musicPrefixes : MUSIC_PREFIXES,
+    });
+    if (musicCall) {
+      await this.#onMusicPrefix(message, musicCall);
+      return;
+    }
+
     const prefixUsed = matchesPrefix(content, this.config.commandPrefix);
     const selfMentioned = message.mentions.users.has(this.client.user.id);
     const targets = [];

@@ -188,12 +188,23 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     throw new ConfigError('COMMAND_PREFIX không hợp lệ (1-16 ký tự, không có khoảng trắng)');
   }
 
+  // Lệnh nhạc gõ chữ: `MUSIC_PREFIXES="!p,!play,!nhac"` (đặt rỗng "" để tắt hẳn).
+  const rawMusicPrefixes = env.MUSIC_PREFIXES ?? '!p,!play,!nhac';
+  const musicPrefixes = String(rawMusicPrefixes)
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  if (musicPrefixes.some((item) => item.includes(' ') || item.length > 16)) {
+    throw new ConfigError('MUSIC_PREFIXES không hợp lệ (mỗi tiền tố 1-16 ký tự, cách nhau bằng dấu phẩy)');
+  }
+
   return Object.freeze({
     tokenSource: tokenKey,
     token,
     guildId: getSnowflake(env, 'GUILD_ID'),
     mentionTrigger,
     commandPrefix,
+    musicPrefixes,
     ephemeral: getBool(env, 'EPHEMERAL', false),
     cooldownSeconds: getFloat(env, 'COOLDOWN_SECONDS', 8),
     privacyRoleId: getSnowflake(env, 'PRIVACY_ROLE_ID'),
@@ -249,6 +260,7 @@ export function redactConfig(config) {
     guildId: config.guildId,
     mentionTrigger: config.mentionTrigger,
     commandPrefix: config.commandPrefix,
+    musicPrefixes: config.musicPrefixes,
     ephemeral: config.ephemeral,
     cooldownSeconds: config.cooldownSeconds,
     privacyRoleId: config.privacyRoleId,
