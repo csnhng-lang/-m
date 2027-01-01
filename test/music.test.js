@@ -181,6 +181,59 @@ describe('formatDuration / lỗi yt-dlp', () => {
 });
 
 describe('MusicPlayer', () => {
+  it('mặc định KHÔNG giới hạn độ dài (phát được video 5 tiếng trở lên)', () => {
+    const player = new MusicPlayer({});
+    assert.equal(player.maxSeconds, 0, '0 = không giới hạn');
+    assert.equal(player.streamMaxSeconds, 300 * 60, 'phát trực tiếp cho bài tới 5 giờ');
+  });
+
+  it('video 152 phút (vượt mốc 2 giờ cũ) được nhận với cấu hình mặc định', async () => {
+    const player = makePlayer({
+      config: { musicMaxMinutes: 0 },
+      media: {
+        fetchInfo: async () => ({
+          id: '1',
+          title: 'Mix 2 tiếng rưỡi',
+          duration: 152 * 60,
+          uploader: null,
+          webpageUrl: 'x',
+        }),
+      },
+    });
+    const { position } = await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url: 'https://youtu.be/zh2gszQwZT0',
+    });
+    assert.equal(position, 1, 'phải xếp được bài dài 2,5 giờ');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const types = player.__fake.events.map((event) => event.type);
+    assert.ok(types.includes('start'), `sự kiện: ${types.join(',')}`);
+    assert.ok(!types.includes('error'), 'không được báo "vượt giới hạn"');
+  });
+
+  it('vẫn chặn được nếu sếp tự đặt MUSIC_MAX_MINUTES', async () => {
+    const player = makePlayer({
+      config: { musicMaxMinutes: 60 },
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Dài', duration: 152 * 60, uploader: null, webpageUrl: 'x' }),
+      },
+    });
+    assert.equal(player.maxSeconds, 3600);
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      textChannelId: '777',
+      url: 'https://youtu.be/zh2gszQwZT0',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const errorEvent = player.__fake.events.find((event) => event.type === 'error');
+    assert.ok(errorEvent, 'phải báo lỗi ra kênh chat');
+    assert.match(errorEvent.payload.message, /vượt giới hạn 60 phút/);
+  });
+
   it('thêm bài vào hàng đợi và phát', async () => {
     const player = makePlayer();
     const { position } = await player.enqueue({

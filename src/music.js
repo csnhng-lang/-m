@@ -263,17 +263,26 @@ export class MusicPlayer {
 
   /**
    * Bài ngắn hơn mức này thì phát **trực tiếp** từ link CDN (không tải file).
-   * Mặc định **120 phút** = mọi bài bot nhận đều phát trực tiếp (bằng giới hạn `MUSIC_MAX_MINUTES`).
-   * Đặt nhỏ lại (VD 15) để bài dài quay về cách tải file cho tua mượt; `0` = luôn tải file.
+   * Mặc định **300 phút (5 giờ)** — bài dài hơn thì tải file rồi phát (an toàn hơn: link CDN của
+   * YouTube chỉ sống ~6 giờ, stream quá lâu dễ đứt giữa bài). `0` = luôn tải file.
    */
   get streamMaxSeconds() {
-    const minutes = Number(this.config.musicStreamMaxMinutes ?? 120);
+    const minutes = Number(this.config.musicStreamMaxMinutes ?? 300);
     if (!Number.isFinite(minutes) || minutes <= 0) return 0;
     return minutes * 60;
   }
 
+  /**
+   * Độ dài tối đa của một bài (giây).
+   *
+   * **`0` = KHÔNG GIỚI HẠN** (mặc định) — sếp muốn phát cả video 5 tiếng, thậm chí dài hơn, đều
+   * được. Mọi chỗ kiểm tra đều theo mẫu `maxSeconds > 0 && …` nên số 0 tự động là "không chặn".
+   * Muốn chặn lại thì đặt `MUSIC_MAX_MINUTES` (VD `120`).
+   */
   get maxSeconds() {
-    return Number(this.config.musicMaxMinutes ?? 120) * 60;
+    const minutes = Number(this.config.musicMaxMinutes ?? 0);
+    if (!Number.isFinite(minutes) || minutes <= 0) return 0;
+    return minutes * 60;
   }
 
   async #lib() {
@@ -1158,9 +1167,15 @@ export class MusicPlayer {
       player.on('error', onError);
 
       // Chốt an toàn: trình phát chết im lặng thì vẫn sang bài tiếp theo.
-      const limitMs = (this.maxSeconds + 300) * 1000;
-      timer = this.timers.setTimeout(done, limitMs);
-      timer?.unref?.();
+      // Độ dài để canh = giới hạn cấu hình, hoặc (khi KHÔNG giới hạn) chính độ dài bài + 5 phút.
+      // Trước đây công thức cộng thẳng `maxSeconds` nên khi mở vô hạn (0) nó thành 5 phút và
+      // cắt ngang mọi bài dài.
+      const capSeconds = this.maxSeconds > 0 ? this.maxSeconds : Number(session.current?.duration) || 0;
+      const limitMs = capSeconds > 0 ? (capSeconds + 300) * 1000 : 0;
+      if (limitMs > 0) {
+        timer = this.timers.setTimeout(done, limitMs);
+        timer?.unref?.();
+      }
     });
   }
 }

@@ -243,11 +243,11 @@ VOICE_STAY_SELF_MUTE=false
 VOICE_STAY_SELF_DEAF=true
 # Phát nhạc TikTok trong kênh thoại
 MUSIC_ENABLED=true
-MUSIC_MAX_MINUTES=120
+MUSIC_MAX_MINUTES=0          # 0 = không giới hạn độ dài (phát được video 5 tiếng trở lên)
 MUSIC_MAX_QUEUE=20
 # Bài ngắn hơn mức này (phút) thì phát TRỰC TIẾP, không tải file.
 # 120 = mọi bài đều phát trực tiếp; hạ 15 nếu muốn bài dài tải file cho tua mượt; 0 = luôn tải file
-MUSIC_STREAM_MAX_MINUTES=120
+MUSIC_STREAM_MAX_MINUTES=300 # bài ≤ 5 giờ thì phát trực tiếp, dài hơn thì tải file
 # Chỉ cần khi muốn đọc album/playlist Spotify (Spotify Developer Dashboard, miễn phí)
 SPOTIFY_CLIENT_ID=
 SPOTIFY_CLIENT_SECRET=
@@ -418,7 +418,7 @@ Nếu panel chặn tải file từ GitHub, sếp đặt biến `YTDLP_PATH` tr�
 | *Lệnh hiện chậm / mất cả tiếng* | Bản cũ chỉ đẩy lệnh toàn cục khi thiếu `GUILD_ID`. **Từ bản `23ce3a2+`**: bot đăng ký lệnh cho **mọi server nó đang ở** ngay khi khởi động → hiện ngay, không cần `GUILD_ID` |
 | *TikTok đang chặn IP máy chủ bot…* | TikTok chặn IP datacenter — thử video khác, hoặc chấp nhận là link đó không phát được |
 | *Bot thiếu quyền Kết nối hoặc Nói…* | Cấp **Connect** + **Speak** cho vai trò bot ở kênh thoại |
-| *Video dài … vượt giới hạn 120 phút* | Mặc định cho phép tới **2 giờ**; muốn hơn thì tăng `MUSIC_MAX_MINUTES` |
+| *Video dài … vượt giới hạn … phút* | Chỉ xảy ra khi sếp **tự đặt** `MUSIC_MAX_MINUTES`. Mặc định `0` = **không giới hạn** |
 | *Không tìm thấy ffmpeg* | Chạy lại `npm install` trên panel (cần `ffmpeg-static` trong `package.json`) |
 | *Thiếu yt-dlp và không tải được…* | Panel chặn mạng ra ngoài → đặt `YTDLP_PATH` |
 | *Hiện bot chỉ phát nhạc từ link TikTok* | Dán đúng link `tiktok.com`, `vm.tiktok.com`… |

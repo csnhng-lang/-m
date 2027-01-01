@@ -229,7 +229,8 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     voiceStaySelfDeaf: getBool(env, 'VOICE_STAY_SELF_DEAF', true),
     // Phát nhạc trong kênh thoại (link YouTube/TikTok/SoundCloud… hoặc tên bài)
     musicEnabled: getBool(env, 'MUSIC_ENABLED', true),
-    musicMaxMinutes: getInt(env, 'MUSIC_MAX_MINUTES', 120),
+    // 0 = KHÔNG giới hạn độ dài bài (mặc định: phát được cả video nhiều tiếng)
+    musicMaxMinutes: getInt(env, 'MUSIC_MAX_MINUTES', 0, { minimum: 0 }),
     musicMaxQueue: getInt(env, 'MUSIC_MAX_QUEUE', 20),
     musicDir: String(env.MUSIC_DIR ?? 'data/music').trim(),
     musicLibraryDir: String(env.MUSIC_LIBRARY_DIR ?? 'data/music-library').trim(),
@@ -237,7 +238,7 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     // Bao lâu cập nhật thanh tiến trình trên thẻ "đang phát" (giây). 0 = không tự cập nhật.
     musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 5, { minimum: 0 }),
     // Bài ngắn hơn mức này (phút) thì phát TRỰC TIẾP, không tải file. 0 = luôn tải file.
-    musicStreamMaxMinutes: getInt(env, 'MUSIC_STREAM_MAX_MINUTES', 120, { minimum: 0 }),
+    musicStreamMaxMinutes: getInt(env, 'MUSIC_STREAM_MAX_MINUTES', 300, { minimum: 0 }),
     // Spotify không cho tải nhạc (DRM). Có 2 khoá này bot mới đọc được album/playlist Spotify.
     spotifyClientId: String(env.SPOTIFY_CLIENT_ID ?? '').trim() || null,
     spotifyClientSecret: String(env.SPOTIFY_CLIENT_SECRET ?? '').trim() || null,

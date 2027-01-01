@@ -209,11 +209,11 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `VOICE_STAY_SELF_MUTE` | `false` | Bot có **tự tắt tiếng** khi treo không. `false` (mặc định) = không tắt tiếng, phát nhạc được ngay |
 | `VOICE_STAY_SELF_DEAF` | `true` | Bot có **tự điếc** (không nghe) khi treo không. Không ảnh hưởng phát nhạc |
 | `MUSIC_ENABLED` | `true` | Bật tính năng phát nhạc TikTok (`/nhac`) |
-| `MUSIC_MAX_MINUTES` | `120` | Video dài hơn mức này sẽ bị bỏ qua (mặc định **2 giờ**) |
+| `MUSIC_MAX_MINUTES` | `0` | **0 = KHÔNG giới hạn** — phát được cả video 5 tiếng, thậm chí dài hơn. Đặt số phút (VD `120`) nếu muốn chặn |
 | `MUSIC_MAX_QUEUE` | `20` | Số bài tối đa trong hàng đợi |
 | `SPOTIFY_CLIENT_ID` | *(trống)* | Chỉ cần khi muốn đọc **album/playlist Spotify** (tạo app miễn phí ở Spotify Developer Dashboard) |
 | `SPOTIFY_CLIENT_SECRET` | *(trống)* | Đi kèm Client ID ở trên |
-| `MUSIC_STREAM_MAX_MINUTES` | `120` | Bài **ngắn hơn** mức này thì **phát trực tiếp** (không tải file, có tiếng sau ~2–3 giây). Mặc định `120` = mọi bài đều phát trực tiếp; hạ xuống (VD `15`) nếu muốn bài dài tải file cho tua mượt; `0` = luôn tải file |
+| `MUSIC_STREAM_MAX_MINUTES` | `300` | Bài **ngắn hơn** mức này thì **phát trực tiếp** (không tải file, có tiếng sau ~2–3 giây). Mặc định `300` = phát trực tiếp tới **5 giờ**; dài hơn thì tải file (link CDN của YouTube chỉ sống ~6 giờ nên stream quá lâu dễ đứt); `0` = luôn tải file |
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
 | `MUSIC_LIBRARY_DIR` | `data/music-library` | Kho nhạc đã lưu (file `.ogg` + danh mục) |
 | `MUSIC_LIBRARY_MAX` | `200` | Số bài tối đa trong kho; vượt thì tự xoá bài cũ nhất |
@@ -305,7 +305,8 @@ Chọn `P!` vì server còn **bot nhạc khác cũng dùng `!p`** — trước �
 - Thẻ "đang phát" **tự xoá** khi bài kết thúc / bị Dừng; phát bài mới thì thẻ cũ cũng bị xoá (tắt bằng `MUSIC_CARD_AUTO_DELETE=false`).
 - Tin tạm **"⏳ Vẫn đang tải nhạc"** (chỉ hiện khi bài tải lâu) **tự xoá ngay khi thẻ nhạc hiện** — không còn cảnh hai tin chồng nhau;
   nếu bài đã phát được thì bot còn **không gửi** tin tạm đó nữa.
-- Video bị giới hạn **2 giờ** (`MUSIC_MAX_MINUTES=120`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
+- **Không giới hạn độ dài bài**: mặc định phát được cả video **5 tiếng** trở lên (`MUSIC_MAX_MINUTES=0`),
+  hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`). Muốn chặn lại thì đặt `MUSIC_MAX_MINUTES=120`.
 - **Phát trực tiếp, không tải file**: bot lấy link nhạc rồi phát thẳng từ CDN của nguồn (YouTube, TikTok) — bấm lệnh là
   **có tiếng sau ~2–3 giây**, không chờ tải về đĩa, không chờ chuyển mã cả bài. Đo thật: bài 24 giây
   trước đây **4,5 giây** mới có tiếng, nay **2,7 giây**; bài dài (58 phút) trước phải tải cả file, nay
