@@ -213,6 +213,9 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `MUSIC_MAX_QUEUE` | `20` | Số bài tối đa trong hàng đợi |
 | `SPOTIFY_CLIENT_ID` | *(trống)* | Chỉ cần khi muốn đọc **album/playlist Spotify** (tạo app miễn phí ở Spotify Developer Dashboard) |
 | `SPOTIFY_CLIENT_SECRET` | *(trống)* | Đi kèm Client ID ở trên |
+| `MUSIC_BAR_STYLE` | `png` | Kiểu thanh tiến trình: `png` (ảnh tĩnh, mặc định) · `gif` (thanh động tự chạy trong máy người xem) · `text` (chỉ chữ, không gửi ảnh) |
+| `MUSIC_BAR_GIF_SECONDS` | `10` | Độ dài mỗi vòng GIF (giây) — chỉ dùng khi `MUSIC_BAR_STYLE=gif` |
+| `MUSIC_BAR_GIF_FPS` | `8` | Số hình/giây của thanh động (5–12) |
 | `MUSIC_AUTO_PAUSE_ALONE` | `true` | Chỉ còn mình bot trong kênh thoại thì **tự tạm dừng**, có người vào tự chạy tiếp (không thông báo). `false` = tắt |
 | `MUSIC_STREAM_MAX_MINUTES` | `300` | Bài **ngắn hơn** mức này thì **phát trực tiếp** (không tải file, có tiếng sau ~2–3 giây). Mặc định `300` = phát trực tiếp tới **5 giờ**; dài hơn thì tải file (link CDN của YouTube chỉ sống ~6 giờ nên stream quá lâu dễ đứt); `0` = luôn tải file |
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
@@ -312,6 +315,12 @@ Chọn `P!` vì server còn **bot nhạc khác cũng dùng `!p`** — trước �
 - **Tự tạm dừng khi phòng vắng**: chỉ còn **mình bot** trong kênh thoại thì nhạc tự tạm dừng, có người
   vào thì **tự chạy tiếp đúng chỗ cũ** — hoàn toàn im lặng, **không gửi tin thông báo** nào. Chỉ tự chạy
   lại bài do bot tự dừng; ai bấm "Tạm dừng" bằng tay thì vẫn dừng. Tắt bằng `MUSIC_AUTO_PAUSE_ALONE=false`.
+  Bot đếm người bằng **dữ liệu gốc của Discord** (không tin bộ nhớ đệm), **ân hạn 10 giây** đầu mỗi bài và
+  **kiểm lại sau 1,5 giây** trước khi dừng — nên không còn cảnh "dừng oan" làm im tiếng cả hàng đợi.
+- **Không bao giờ "im tiếng dây chuyền"**: sang bài mới bot luôn **xoá cờ tạm dừng của bài trước**
+  (lỗi cũ: gõ `P!` bài 1 rồi bài 2, cả hai bài cùng im). Thêm lưới an toàn: có bài, không ai bấm tạm dừng
+  mà vị trí **không nhích quá 8 giây** thì bot tự chạy tiếp; kẹt quá **45 giây** thì bỏ bài đó để hàng đợi
+  chạy tiếp — mọi việc diễn ra im lặng, chỉ ghi vào nhật ký.
 - **Không giới hạn độ dài bài**: mặc định phát được cả video **5 tiếng** trở lên (`MUSIC_MAX_MINUTES=0`),
   hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`). Muốn chặn lại thì đặt `MUSIC_MAX_MINUTES=120`.
 - **Phát trực tiếp, không tải file**: bot lấy link nhạc rồi phát thẳng từ CDN của nguồn (YouTube, TikTok) — bấm lệnh là

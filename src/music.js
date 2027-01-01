@@ -696,6 +696,20 @@ export class MusicPlayer {
     return target;
   }
 
+  /**
+   * Tình trạng phát thật của server — dùng để phát hiện "trình phát đứng im".
+   * @returns {{paused: boolean, position: number, status: string|null}|null} `null` nếu không có bài
+   */
+  playbackState(guildId) {
+    const session = this.#sessions.get(String(guildId));
+    if (!session?.current) return null;
+    return {
+      paused: Boolean(session.paused),
+      position: this.#positionOf(session),
+      status: session.player?.state?.status ?? null,
+    };
+  }
+
   /** Bài đang phát có đang tạm dừng không. */
   isPaused(guildId) {
     return Boolean(this.#sessions.get(String(guildId))?.paused);
@@ -753,6 +767,8 @@ export class MusicPlayer {
   skip(guildId) {
     const session = this.#sessions.get(String(guildId));
     if (!session?.current) return false;
+    // Bỏ bài khi đang tạm dừng thì bài kế tiếp phải phát thật, không được "dính" cờ tạm dừng.
+    this.#clearStalePause(session);
     session.player?.stop(true);
     session.stream?.kill?.();
     session.stream = null;
@@ -918,8 +934,24 @@ export class MusicPlayer {
     }
   }
 
+  /**
+   * Xoá cờ tạm dừng "dính" khi bắt đầu bài MỚI.
+   *
+   * Vì sao: cờ `session.paused` được giữ qua các bài. Một lần tạm dừng (kể cả tạm dừng oan do
+   * phòng vắng) là mọi bài sau đều `play()` rồi `pause()` ngay ⇒ **im tiếng toàn bộ hàng đợi**
+   * (lỗi thật đã xảy ra: gõ P! bài 1 rồi bài 2, cả hai bài không bài nào kêu).
+   * Bài mới bắt đầu nghĩa là người dùng muốn nghe ⇒ luôn phát.
+   */
+  #clearStalePause(session) {
+    if (!session?.paused) return false;
+    session.paused = false;
+    session.player?.unpause?.();
+    return true;
+  }
+
   async #playTrack(session, track) {
     const voice = await this.#lib();
+    this.#clearStalePause(session);
 
     // File nhạc người dùng đưa (đính kèm hoặc link .mp3…): chuyển mã ngay sang Opus rồi phát.
     if (track.localPath && track.localRaw) {

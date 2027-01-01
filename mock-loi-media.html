@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vì sao "this.media.searchSoundCloud is not a function"</title></head>
+<body style="margin:0;padding:22px 12px;background:#0b0d12;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;display:flex;justify-content:center;">
+<div style="width:390px;max-width:100%;">
+
+  <div style="color:#e8ecf5;font-size:15px;font-weight:700;text-align:center;margin-bottom:3px;">Lỗi /nhac vừa rồi</div>
+  <div style="color:#6f7a90;font-size:11.5px;text-align:center;margin-bottom:16px;">bản cũ <span style="color:#ff8b8b;">961aae4</span> → đã vá <span style="color:#7fe0a6;">a3be4a2</span></div>
+
+  <!-- Lỗi 1 -->
+  <div style="background:#1a1d24;border:1px solid #3a2222;border-radius:14px;padding:13px 14px;margin-bottom:11px;">
+    <div style="color:#ff9b9b;font-size:12.5px;font-weight:700;margin-bottom:7px;">① Không xử lý được — this.media.searchSoundCloud is not a function</div>
+    <div style="color:#aab4c6;font-size:11.5px;line-height:1.55;">
+      Bot chỉ mang theo <b style="color:#e8ecf5;">một danh sách hàm chọn sẵn</b> (tải nhạc, phát, đọc link…).
+      Em thêm hàm <b style="color:#f0c987;">tìm SoundCloud</b> / <b style="color:#f0c987;">tìm YouTube</b> / <b style="color:#f0c987;">đọc Spotify</b>
+      nhưng <b>quên đưa vào danh sách đó</b> → gọi tới là rỗng, nên bot báo "not a function".
+      Test vẫn xanh vì test tự đưa hàm giả vào — che mất lỗi.
+    </div>
+    <div style="margin-top:8px;background:#12161d;border:1px solid #262b36;border-radius:8px;padding:8px 10px;color:#8fd0a8;font-size:11px;font-family:ui-monospace,Menlo,monospace;line-height:1.5;">
+      + searchSoundCloud, searchSoundCloudCandidates,<br>
+      &nbsp;&nbsp;searchYouTube, spotifyTracks, deezerTracks,<br>
+      &nbsp;&nbsp;spotifyTrackName, downloadDirectFile,<br>
+      &nbsp;&nbsp;probeDurationSeconds, expandPlaylistUrls
+    </div>
+  </div>
+
+  <!-- Lỗi 2 -->
+  <div style="background:#1a1d24;border:1px solid #3a2f1c;border-radius:14px;padding:13px 14px;margin-bottom:11px;">
+    <div style="color:#f0c987;font-size:12.5px;font-weight:700;margin-bottom:6px;">② Kho nhạc (ẩn) — /luunhac sẽ báo "chưa bật"</div>
+    <div style="color:#aab4c6;font-size:11.5px;line-height:1.55;">
+      Lúc khởi động, bot truyền kho nhạc dưới tên <span style="color:#ff9b9b;font-family:ui-monospace,monospace;">musicLibrary</span>
+      nhưng phần nhạc lại đọc tên <span style="color:#7fe0a6;font-family:ui-monospace,monospace;">library</span> → kho thành rỗng.
+      Sửa 1 dòng, giờ lưu/phát lại bài trong kho chạy đúng.
+    </div>
+  </div>
+
+  <!-- Chống tái phát -->
+  <div style="background:#14201a;border:1px solid #245340;border-radius:14px;padding:13px 14px;">
+    <div style="color:#7fe0a6;font-size:12.5px;font-weight:700;margin-bottom:6px;">③ Chặn tái phát (test mới)</div>
+    <div style="color:#aab4c6;font-size:11.5px;line-height:1.55;">
+      Có test <b>tự đọc mã nguồn</b> nhạc, liệt kê mọi hàm nó gọi, rồi đòi từng hàm phải có thật —
+      thiếu là <b style="color:#ff9b9b;">test đỏ ngay</b>, không lọt lên bot nữa.
+    </div>
+  </div>
+
+  <div style="margin-top:14px;background:#1a1d24;border:1px solid #262b36;border-radius:12px;padding:11px 13px;">
+    <div style="color:#8b93a7;font-size:10.5px;letter-spacing:.6px;text-transform:uppercase;margin-bottom:6px;">Chạy thật trên máy chủ (không phải test giả)</div>
+    <div style="color:#c3cddf;font-size:11.5px;line-height:1.7;">
+      🔎 Gõ tên <i>“Chờ Đợi Có Đáng Sợ Andiez”</i> → ra bản SoundCloud <span style="color:#7fe0a6;">5,9s</span><br>
+      ▶ Link <i>youtu.be/…</i> → nhận luồng phát <span style="color:#7fe0a6;">0,0s</span><br>
+      📦 404/404 test pass trên bản clone sạch
+    </div>
+  </div>
+
+  <div style="color:#5d6a82;font-size:10.5px;text-align:center;margin-top:12px;">Sếp nhớ: panel → Check repository → Sync repository → Kill → Start</div>
+</div>
+</body>
+</html>

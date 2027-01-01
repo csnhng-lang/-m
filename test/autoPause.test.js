@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { countHumans, decideAutoPause } from '../src/autoPause.js';
+import { countHumans, countHumansFromVoiceStates, decideAutoPause } from '../src/autoPause.js';
 import { MusicPlayer } from '../src/music.js';
 
 function fakeChannel(members) {
@@ -33,6 +33,35 @@ describe('countHumans — đếm người thật trong kênh', () => {
   it('kênh không có dữ liệu thành viên => 0 (không làm sập)', () => {
     assert.equal(countHumans(null), 0);
     assert.equal(countHumans({}), 0);
+  });
+});
+
+describe('countHumansFromVoiceStates — nguồn dữ liệu thô của gateway', () => {
+  it('đếm đúng người trong kênh, bỏ bot và bỏ chính mình', () => {
+    const states = [
+      { id: 'BOT', channelId: 'V1', member: { user: { bot: true } } },
+      { id: 'U1', channelId: 'V1', member: { user: { bot: false } } },
+      { id: 'U2', channelId: 'V1', member: { user: { bot: false } } },
+      { id: 'U3', channelId: 'V2', member: { user: { bot: false } } },
+      { id: 'U4', channelId: null, member: { user: { bot: false } } }, // đã rời kênh
+    ];
+    assert.deepEqual(countHumansFromVoiceStates(states, 'V1', 'BOT'), { humans: 2, known: true });
+  });
+
+  it('bot ở một mình => 0 người nhưng VẪN biết dữ liệu (known=true)', () => {
+    const states = [{ id: 'BOT', channelId: 'V1', member: { user: { bot: true } } }];
+    assert.deepEqual(countHumansFromVoiceStates(states, 'V1', 'BOT'), { humans: 0, known: true });
+  });
+
+  it('không có ai trong kênh => known=false (không được coi là vắng rồi tạm dừng oan)', () => {
+    // Đây chính là lỗi đã gặp: cache trễ khiến bot tưởng phòng vắng và pause ngay lúc vừa play,
+    // làm im tiếng cả hàng đợi. Không có dữ liệu thì KHÔNG được kết luận "vắng".
+    assert.deepEqual(countHumansFromVoiceStates([], 'V1', 'BOT'), { humans: 0, known: false });
+    assert.deepEqual(countHumansFromVoiceStates(null, 'V1', 'BOT'), { humans: 0, known: false });
+    assert.deepEqual(countHumansFromVoiceStates([{ id: 'U1', channelId: 'V2' }], 'V1'), {
+      humans: 0,
+      known: false,
+    });
   });
 });
 

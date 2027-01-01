@@ -49,9 +49,10 @@ import { MusicPlayer } from './music.js';
 import { MUSIC_PREFIXES, MessageMusicInteraction, parseMusicPrefixCommand } from './musicPrefix.js';
 import { MusicCardAnchors, deleteCardReply, editCardReply } from './musicCard.js';
 import { MusicNotices } from './musicNotice.js';
-import { countHumans, decideAutoPause } from './autoPause.js';
+import { countHumans, countHumansFromVoiceStates, decideAutoPause } from './autoPause.js';
 import { sendWithFallback } from './musicNotify.js';
 import { renderProgressBarPng } from './progressImage.js';
+import { renderProgressGif } from './progressGif.js';
 import { MusicLibrary } from './musicLibrary.js';
 import { checkMediaTools, ensureYtDlp } from './media.js';
 import { AccountStore, StoreError } from './store.js';
@@ -231,6 +232,8 @@ export class AccountBot {
     this.musicCardAnchors = new MusicCardAnchors();
     // Server nào đang bị bot TỰ tạm dừng vì phòng vắng người (để tự chạy lại khi có người vào).
     this.autoPaused = new Set();
+    // Lúc bài bắt đầu phát — trong vài giây đầu KHÔNG tự tạm dừng (xem #syncAutoPause).
+    this.trackStartedAt = new Map();
     // Tin nhắn tạm "⏳ Vẫn đang tải nhạc" theo guild — xoá ngay khi thẻ nhạc hiện ra.
     this.musicNotices = new MusicNotices({
       logger: this.logger,
@@ -357,25 +360,42 @@ export class AccountBot {
    *
    * @returns {Promise<'pause'|'resume'|'forget'|null>} việc vừa làm
    */
-  async #syncAutoPause(guildId) {
+  async #syncAutoPause(guildId, { confirm = true } = {}) {
     const key = String(guildId ?? '');
     const music = this.music;
     if (!music || !key) return null;
-
     if (this.config.musicAutoPauseAlone === false) return null; // sếp tắt tính năng này
+
     const status = music.status?.(key) ?? null;
     const hasTrack = Boolean(status?.current);
     const autoPaused = this.autoPaused.has(key);
     if (!hasTrack) {
       if (autoPaused) this.autoPaused.delete(key);
+      this.trackStartedAt.delete(key);
       return autoPaused ? 'forget' : null;
     }
 
-    const guild = this.client.guilds.cache.get(key) ?? null;
-    const channel = guild?.channels?.cache?.get(String(status.channelId ?? '')) ?? null;
-    if (!channel?.members) return null; // chưa có dữ liệu kênh — lần cập nhật sau kiểm lại
+    // Vừa bắt đầu phát chưa tới 10 giây: chưa tạm dừng (cache thành viên có thể còn trễ).
+    // Đây là lỗi thật đã gặp: pause ngay lúc vừa gọi play() làm trình phát đứng im vĩnh viễn.
+    const startedAt = Number(this.trackStartedAt.get(key)) || 0;
+    if (!autoPaused && startedAt && Date.now() - startedAt < 10_000) return null;
 
-    const humans = countHumans(channel, this.client.user?.id ?? null);
+    const humans = this.#countHumansIn(status.channelId, key);
+    if (humans === null) return null; // chưa có dữ liệu kênh — lần cập nhật sau kiểm lại
+
+    if (humans <= 0 && !autoPaused) {
+      // Đếm ra 0 người: kiểm lại một nhịp nữa rồi mới dừng — tránh dừng oan khi cache trễ
+      // (sếp vẫn đang trong kênh mà bot tưởng vắng, dẫn tới im tiếng cả hàng đợi).
+      if (confirm) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 1500);
+          timer?.unref?.();
+        });
+        const recheck = this.#countHumansIn(status.channelId, key);
+        if (recheck === null || recheck > 0) return null;
+      }
+    }
+
     const action = decideAutoPause({ humans, hasTrack, autoPaused });
 
     if (action === 'pause') {
@@ -407,6 +427,34 @@ export class AccountBot {
       return 'forget';
     }
     return null;
+  }
+
+  /**
+   * Đếm số NGƯỜI (không tính bot) trong kênh thoại.
+   *
+   * Ưu tiên `guild.voiceStates` — dữ liệu thô từ gateway, có ngay khi có người vào/ra. Cache
+   * `channel.members` đôi khi còn trễ đúng lúc bài vừa bắt đầu, khiến bot tưởng phòng vắng.
+   *
+   * @returns {number|null} `null` = không có dữ liệu để đếm
+   */
+  #countHumansIn(channelId, guildId) {
+    const channelKey = String(channelId ?? '');
+    const guild = this.client.guilds.cache.get(String(guildId ?? '')) ?? null;
+    if (!channelKey || !guild) return null;
+
+    const fromStates = guild.voiceStates?.cache;
+    if (fromStates && typeof fromStates.values === 'function') {
+      const counted = countHumansFromVoiceStates(
+        fromStates.values(),
+        channelKey,
+        this.client.user?.id ?? null,
+      );
+      if (counted.known) return counted.humans;
+    }
+
+    const channel = guild.channels?.cache?.get(channelKey) ?? null;
+    if (!channel?.members) return null;
+    return countHumans(channel, this.client.user?.id ?? null);
   }
 
   // --- kênh thoại ------------------------------------------------------- //
@@ -464,7 +512,8 @@ export class AccountBot {
       cardChannelName = await this.#voiceChannelName(payload.voiceChannelId);
       // Thanh tiến trình vẽ bằng ảnh (mịn như thanh phát thật) nếu bot có quyền đính kèm ảnh.
       const canAttach = this.#canAttach(channel);
-      cardAttachment = canAttach ? this.#progressAttachment(0, payload.track?.duration ?? 0) : null;
+      const bar = canAttach ? this.#barAttachment(0, payload.track?.duration ?? 0) : null;
+      cardAttachment = bar?.attachment ?? null;
       const refreshSeconds = Math.max(3, Number(this.config.musicNowPlayingRefreshSeconds ?? 3) || 0);
       if (cardAttachment) {
         this.logger.info?.(
@@ -481,7 +530,7 @@ export class AccountBot {
         queueLength: payload.queueLength ?? 0,
         channelName: cardChannelName,
         paused: this.music?.isPaused?.(payload.guildId) ?? false,
-        barImage: cardAttachment ? 'bar.png' : null,
+        barImage: bar?.name ?? null,
       });
     } else if (type === 'downloading') {
       // Đúng bài đang phát mà vẫn báo "đang tải" thì là rác — thẻ nhạc đã hiện rồi, không gửi.
@@ -593,7 +642,8 @@ export class AccountBot {
         messageId: sent.id ?? anchor?.message?.id ?? null,
         anchor: fromAnchor ? this.musicCardAnchors?.get?.(payload.guildId) ?? null : null,
       });
-      // Bài vừa bắt đầu: nếu phòng đang vắng người thì tạm dừng luôn (và tự chạy khi có người).
+      // Bài vừa bắt đầu: ghi mốc để vài giây đầu KHÔNG tự tạm dừng (tránh pause ngay lúc vừa play).
+      this.trackStartedAt.set(String(payload.guildId), Date.now());
       await this.#syncAutoPause(payload.guildId);
     } else if (type === 'queueEnd' || type === 'error') {
       this.#stopNowPlaying(payload.guildId);
@@ -669,8 +719,12 @@ export class AccountBot {
 
     const configured = Number(this.config.musicNowPlayingRefreshSeconds ?? 3);
     if (configured <= 0) return; // tắt tự cập nhật thanh tiến trình
-    // 3 giây là mức nhanh nhất còn an toàn với giới hạn sửa tin nhắn của Discord.
-    const seconds = Math.max(3, configured);
+    // Thanh GIF tự chạy mượt trong máy người xem, nên chỉ cần sửa tin khi GIF sắp hết
+    // (đỡ gửi tin nhắn mà thanh vẫn chạy liên tục). Ảnh tĩnh thì 3 giây một lần.
+    const seconds =
+      this.barStyle === 'gif'
+        ? Math.max(3, this.barGifSeconds)
+        : Math.max(3, configured);
     const timer = setInterval(() => void this.#refreshNowPlaying(key), seconds * 1000);
     timer?.unref?.();
     this.nowPlaying.get(key).timer = timer;
@@ -701,11 +755,39 @@ export class AccountBot {
 
     const paused = this.music.isPaused?.(guildId) ?? false;
     const position = this.music.position?.(guildId) ?? 0;
+
+    // Trình phát "đứng im" (có bài, không tạm dừng, mà vị trí không nhích) => cứu hàng đợi.
+    // Lỗi thật đã gặp: pause ngay lúc vừa play() làm cả hàng đợi im tiếng vĩnh viễn.
+    if (!paused) {
+      const now = Date.now();
+      if (entry.lastPosition === undefined || Math.abs(position - entry.lastPosition) > 0.5) {
+        entry.lastPosition = position;
+        entry.lastMoveAt = now;
+        entry.stalledTicks = 0;
+        entry.resumeTried = false;
+      } else {
+        entry.stalledTicks = (entry.stalledTicks || 0) + 1;
+        const stuckMs = now - (entry.lastMoveAt ?? now);
+        // Thử chạy tiếp đúng MỘT lần cho mỗi lần kẹt (nhịp cập nhật có thể 3s hoặc 10s).
+        if (!entry.resumeTried && entry.stalledTicks >= 2 && stuckMs > 8000) {
+          entry.resumeTried = true;
+          this.logger.warning?.(
+            `Nhạc: trình phát đứng im ở ${Math.round(position)}s — thử chạy tiếp (${status.current?.title ?? 'bài này'}).`,
+          );
+          this.music.resume?.(guildId);
+        }
+        if (stuckMs > 45000) {
+          this.logger.warning?.('Nhạc: trình phát kẹt quá lâu — bỏ bài này để hàng đợi chạy tiếp.');
+          this.music.skip?.(guildId);
+          entry.stalledTicks = 0;
+          entry.lastMoveAt = now;
+        }
+      }
+    }
     const duration = status.current?.duration ?? 0;
     const cardChannel = await this.client.channels.fetch(String(entry.channelId)).catch(() => null);
-    const attachment = this.#canAttach(cardChannel)
-      ? this.#progressAttachment(position, duration)
-      : null;
+    const bar = this.#canAttach(cardChannel) ? this.#barAttachment(position, duration) : null;
+    const attachment = bar?.attachment ?? null;
     const payload = {
       embeds: [
         buildNowPlayingEmbed(status.current, {
@@ -713,7 +795,7 @@ export class AccountBot {
           channelName: await this.#voiceChannelName(status.channelId),
           paused,
           position,
-          barImage: attachment ? 'bar.png' : null,
+          barImage: bar?.name ?? null,
         }),
       ],
       components: [
@@ -787,14 +869,45 @@ export class AccountBot {
     }
   }
 
+  /** Kiểu thanh tiến trình đang dùng: 'gif' (động, mượt), 'png' (tĩnh) hay 'text' (chỉ ký tự). */
+  get barStyle() {
+    const style = String(this.config.musicBarStyle ?? 'gif').trim().toLowerCase();
+    return ['gif', 'png', 'text'].includes(style) ? style : 'gif';
+  }
+
+  /** GIF dài bao nhiêu giây (bot gửi lại ảnh mới khi sắp chạy hết). */
+  get barGifSeconds() {
+    return Math.max(4, Number(this.config.musicBarGifSeconds ?? 10) || 10);
+  }
+
   /**
-   * Vẽ thanh tiến trình thành ảnh PNG để đính vào thẻ nhạc.
-   * Ảnh rộng 640 điểm ảnh nên thanh nhích rất mịn, giống thanh phát của trình video thật.
+   * Vẽ thanh tiến trình để đính vào thẻ nhạc.
+   *
+   * - `gif` (mặc định): ảnh **động** — Discord tự chạy 8 hình/giây nên thanh trượt liên tục,
+   *   không bị giới hạn "3 giây mới sửa được tin nhắn" như ảnh tĩnh.
+   * - `png`: ảnh tĩnh (nhẹ nhất).
+   * - `text`: không đính ảnh, chỉ dùng thanh ký tự trong mô tả.
+   *
+   * @returns {{attachment: object, name: string}|null}
    */
-  #progressAttachment(position, duration) {
+  #barAttachment(position, duration) {
+    const style = this.barStyle;
+    if (style === 'text') return null;
     try {
-      const { png } = renderProgressBarPng(position, duration);
-      return new AttachmentBuilder(png, { name: 'bar.png' });
+      if (style === 'png') {
+        const { png } = renderProgressBarPng(position, duration);
+        return { attachment: new AttachmentBuilder(png, { name: 'bar.png' }), name: 'bar.png' };
+      }
+      const { gif } = renderProgressGif({
+        position,
+        duration,
+        seconds: this.barGifSeconds,
+        fps: Number(this.config.musicBarGifFps ?? 8) || 8,
+        width: 900,
+        height: 30,
+        barHeight: 12,
+      });
+      return { attachment: new AttachmentBuilder(gif, { name: 'bar.gif' }), name: 'bar.gif' };
     } catch (error) {
       this.logger.warning?.(`Nhạc: không vẽ được thanh tiến trình (${error?.message ?? error}).`);
       return null;

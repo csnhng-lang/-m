@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock — /nhac mở YouTube + tìm theo tên bài</title>
+</head>
+<body style="margin:0;padding:24px 12px;background:#0b0d12;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;display:flex;justify-content:center;">
+
+<div style="width:390px;max-width:100%;">
+
+  <!-- Thanh tiêu đề điện thoại -->
+  <div style="display:flex;align-items:center;justify-content:space-between;color:#8b93a7;font-size:12px;padding:0 6px 10px;">
+    <span>21:04</span>
+    <span style="letter-spacing:.5px;">Nhạc · bản mới</span>
+    <span>●●● ▮</span>
+  </div>
+
+  <!-- Khung điện thoại -->
+  <div style="background:#1a1d24;border:1px solid #262b36;border-radius:26px;padding:12px 10px 16px;box-shadow:0 24px 60px rgba(0,0,0,.55);">
+
+    <!-- Header kênh -->
+    <div style="display:flex;align-items:center;gap:8px;padding:2px 4px 12px;border-bottom:1px solid #262b36;">
+      <div style="width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#f0b25a,#c8873a);display:flex;align-items:center;justify-content:center;font-size:13px;color:#1a1d24;font-weight:700;">♪</div>
+      <div style="color:#e8ecf5;font-size:13px;font-weight:600;">phòng-nhạc</div>
+      <div style="margin-left:auto;color:#6f7a90;font-size:11px;">4 người đang nghe</div>
+    </div>
+
+    <!-- Lệnh 1: link YouTube -->
+    <div style="padding:14px 4px 0;">
+      <div style="display:flex;gap:8px;align-items:flex-start;">
+        <div style="width:28px;height:28px;border-radius:50%;background:#2a3040;flex:0 0 28px;"></div>
+        <div style="flex:1;">
+          <div style="color:#9fb0cd;font-size:11px;margin-bottom:2px;">Trung <span style="color:#5d6a82;">hôm nay 21:04</span></div>
+          <div style="background:#242a35;border-left:3px solid #e05d5d;border-radius:8px;padding:7px 10px;color:#ff8b8b;font-size:12.5px;font-family:ui-monospace,Menlo,monospace;word-break:break-all;">
+            /nhac link:https://youtu.be/dQw4w9WgXcQ
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Thẻ bot: đã nhận link -->
+    <div style="margin:10px 4px 0 36px;background:#20252f;border:1px solid #2c333f;border-left:3px solid #e8b45c;border-radius:10px;padding:10px 12px;">
+      <div style="color:#f2d08a;font-size:12.5px;font-weight:700;margin-bottom:5px;">🎵 Đã nhận link</div>
+      <div style="color:#b9c3d6;font-size:12px;line-height:1.5;">
+        Đã thêm bài vào hàng đợi (vị trí 1).<br>
+        Đang lấy nhạc — bot phát trong <span style="color:#8fb4ff;">#phòng-nhạc</span> ngay khi xong.
+      </div>
+      <div style="margin-top:6px;display:inline-block;background:#173026;border:1px solid #245340;color:#7fe0a6;font-size:10.5px;padding:2px 7px;border-radius:20px;">YouTube · phát trực tiếp CDN ~2,5s</div>
+    </div>
+
+    <!-- Thẻ "đang phát" với thanh tiến trình -->
+    <div style="margin:8px 4px 0 36px;background:#20252f;border:1px solid #2c333f;border-radius:12px;overflow:hidden;">
+      <div style="height:44px;background:linear-gradient(120deg,#2b3242,#1d2330);display:flex;align-items:center;gap:9px;padding:0 11px;">
+        <div style="width:26px;height:26px;border-radius:6px;background:#e05d5d;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;">▶</div>
+        <div style="min-width:0;">
+          <div style="color:#e8ecf5;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Rick Astley — Never Gonna Give You Up</div>
+          <div style="color:#7f8ba1;font-size:10.5px;">youtube.com · 3:33 · yêu cầu bởi Trung</div>
+        </div>
+      </div>
+      <div style="padding:9px 12px 11px;">
+        <div style="position:relative;height:8px;border-radius:6px;background:#2f3644;">
+          <div style="position:absolute;left:0;top:0;bottom:0;width:38%;border-radius:6px;background:linear-gradient(90deg,#f0b25a,#e08b3a);"></div>
+          <div style="position:absolute;left:38%;top:-3px;width:14px;height:14px;border-radius:50%;background:#ffd48a;box-shadow:0 0 8px rgba(240,178,90,.8);"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;color:#8b93a7;font-size:10.5px;margin-top:5px;">
+          <span>1:21</span><span>3:33</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;padding:0 12px 11px;">
+        <div style="flex:1;text-align:center;background:#2b3240;border:1px solid #39424f;border-radius:7px;color:#cfd8e8;font-size:11px;padding:6px 0;">⏸ Tạm dừng</div>
+        <div style="flex:1;text-align:center;background:#2b3240;border:1px solid #39424f;border-radius:7px;color:#cfd8e8;font-size:11px;padding:6px 0;">⏩ Tua</div>
+        <div style="flex:1;text-align:center;background:#2b3240;border:1px solid #39424f;border-radius:7px;color:#cfd8e8;font-size:11px;padding:6px 0;">⏭ Bỏ bài</div>
+      </div>
+    </div>
+
+    <div style="height:1px;background:#262b36;margin:14px 4px 0;"></div>
+
+    <!-- Lệnh 2: gõ tên bài -->
+    <div style="padding:12px 4px 0;">
+      <div style="display:flex;gap:8px;align-items:flex-start;">
+        <div style="width:28px;height:28px;border-radius:50%;background:#2a3040;flex:0 0 28px;"></div>
+        <div style="flex:1;">
+          <div style="color:#9fb0cd;font-size:11px;margin-bottom:2px;">Trung <span style="color:#5d6a82;">21:05</span></div>
+          <div style="background:#242a35;border-left:3px solid #e05d5d;border-radius:8px;padding:7px 10px;color:#ff8b8b;font-size:12.5px;font-family:ui-monospace,Menlo,monospace;">
+            /nhac link:Chờ Đợi Có Đáng Sợ
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin:10px 4px 0 36px;background:#20252f;border:1px solid #2c333f;border-left:3px solid #7fe0a6;border-radius:10px;padding:10px 12px;">
+      <div style="color:#9ff0c0;font-size:12.5px;font-weight:700;margin-bottom:5px;">🔎 Đã tìm thấy bài</div>
+      <div style="color:#b9c3d6;font-size:12px;line-height:1.5;">
+        Đã thêm bài vào hàng đợi (vị trí 1) (<b style="color:#e8ecf5;">CHỜ ĐỢI CÓ ĐÁNG SỢ | ANDIEZ</b>).<br>
+        Bot phát trong <span style="color:#8fb4ff;">#phòng-nhạc</span>.
+      </div>
+    </div>
+
+    <!-- Bảng nguồn -->
+    <div style="margin:16px 4px 4px;background:#171b22;border:1px solid #262b36;border-radius:10px;padding:10px 12px;">
+      <div style="color:#8b93a7;font-size:10.5px;letter-spacing:.6px;text-transform:uppercase;margin-bottom:7px;">Nguồn bot nhận (không còn chặn)</div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;">
+        <span style="background:#173026;border:1px solid #245340;color:#7fe0a6;font-size:10.5px;padding:3px 8px;border-radius:20px;">YouTube ✓ trực tiếp</span>
+        <span style="background:#173026;border:1px solid #245340;color:#7fe0a6;font-size:10.5px;padding:3px 8px;border-radius:20px;">TikTok ✓</span>
+        <span style="background:#1e2635;border:1px solid #2d3a4f;color:#a9bdd8;font-size:10.5px;padding:3px 8px;border-radius:20px;">SoundCloud + set</span>
+        <span style="background:#1e2635;border:1px solid #2d3a4f;color:#a9bdd8;font-size:10.5px;padding:3px 8px;border-radius:20px;">Spotify</span>
+        <span style="background:#1e2635;border:1px solid #2d3a4f;color:#a9bdd8;font-size:10.5px;padding:3px 8px;border-radius:20px;">Deezer</span>
+        <span style="background:#1e2635;border:1px solid #2d3a4f;color:#a9bdd8;font-size:10.5px;padding:3px 8px;border-radius:20px;">Bandcamp</span>
+        <span style="background:#1e2635;border:1px solid #2d3a4f;color:#a9bdd8;font-size:10.5px;padding:3px 8px;border-radius:20px;">Mixcloud</span>
+        <span style="background:#1e2635;border:1px solid #2d3a4f;color:#a9bdd8;font-size:10.5px;padding:3px 8px;border-radius:20px;">Audiomack</span>
+        <span style="background:#1e2635;border:1px solid #2d3a4f;color:#a9bdd8;font-size:10.5px;padding:3px 8px;border-radius:20px;">file mp3/m4a/flac</span>
+        <span style="background:#1e2635;border:1px solid #2d3a4f;color:#a9bdd8;font-size:10.5px;padding:3px 8px;border-radius:20px;">trang lạ → yt-dlp</span>
+        <span style="background:#2a2013;border:1px solid #4d3a18;color:#f0c987;font-size:10.5px;padding:3px 8px;border-radius:20px;">gõ tên bài ✓</span>
+      </div>
+    </div>
+
+  </div>
+
+  <div style="color:#5d6a82;font-size:10.5px;text-align:center;margin-top:12px;">Ảnh mô phỏng giao diện — commit 961aae4</div>
+</div>
+</body>
+</html>

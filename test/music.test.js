@@ -459,6 +459,26 @@ describe('MusicPlayer — tự tạm dừng khi phòng vắng (pause/resume)', (
     assert.equal(player.resume(GUILD), false, 'đang chạy rồi thì thôi');
   });
 
+  it('playbackState() cho biết có bài, đang tạm dừng hay không, vị trí bao nhiêu', async () => {
+    const { player } = pausablePlayer();
+    assert.equal(player.playbackState(GUILD), null, 'chưa có bài thì null');
+
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    const playing = player.playbackState(GUILD);
+    assert.equal(playing.paused, false);
+    assert.equal(typeof playing.position, 'number');
+
+    player.pause(GUILD);
+    assert.equal(player.playbackState(GUILD).paused, true, 'dùng để phát hiện trình phát đứng im');
+  });
+
   it('tự tạm dừng KHÔNG gửi thông báo nào ra kênh chat', async () => {
     const { player } = pausablePlayer();
     await player.enqueue({
@@ -476,6 +496,102 @@ describe('MusicPlayer — tự tạm dừng khi phòng vắng (pause/resume)', (
     await new Promise((resolve) => setTimeout(resolve, 30));
 
     assert.equal(player.__fake.events.length, before, 'không có sự kiện/thông báo mới');
+  });
+});
+
+describe('MusicPlayer — hàng đợi không được "dính" cờ tạm dừng (lỗi mất tiếng bài 2)', () => {
+  /** Trình phát giả: KHÔNG tự kết thúc bài, để test tự bắn sự kiện 'idle'. */
+  function stickyPlayer() {
+    const played = [];
+    const lib = fakeVoiceLib();
+    const connection = lib.connection;
+    lib.createAudioPlayer = () => {
+      const player = {
+        handlers: {},
+        paused: false,
+        on(event, handler) {
+          (this.handlers[event] ??= []).push(handler);
+        },
+        off(event, handler) {
+          this.handlers[event] = (this.handlers[event] ?? []).filter((item) => item !== handler);
+        },
+        play(resource) {
+          played.push(resource);
+          this.paused = false;
+        },
+        stop() {
+          // bài bị bỏ: báo hết để hàng đợi chạy tiếp
+          setImmediate(() => (this.handlers.idle ?? []).forEach((handler) => handler()));
+        },
+        pause() {
+          this.paused = true;
+        },
+        unpause() {
+          this.paused = false;
+        },
+        state: { playbackDuration: 0, status: 'playing' },
+      };
+      lib.player = player;
+      return player;
+    };
+    const player = makePlayer({
+      voiceLib: lib,
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Bài test', duration: 90, uploader: null, webpageUrl: 'x' }),
+        resolveStreamSource: async () => ({
+          streamUrl: 'https://cdn.tiktok.com/a.mp4',
+          info: { id: '1', title: 'Bài test', duration: 90, uploader: null, webpageUrl: 'x' },
+        }),
+        openOpusStreamFromUrl: async () => ({
+          stream: { fake: 'net-opus', destroy: () => {} },
+          kill: () => {},
+          fromNetwork: true,
+        }),
+      },
+    });
+    void connection;
+    return { player, played, lib };
+  }
+
+  const enqueue = (player, url) =>
+    player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url,
+    });
+
+  const tick = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('bài kế tiếp phát THẬT dù bài trước đã bị tạm dừng (không im tiếng dây chuyền)', async () => {
+    const { player, played, lib } = stickyPlayer();
+    await enqueue(player, 'https://tiktok.com/@a/video/1');
+    await tick();
+    assert.equal(played.length, 1, 'bài 1 phải phát');
+    assert.equal(player.pause(GUILD), true, 'giả lập tạm dừng (kể cả tạm dừng oan do phòng vắng)');
+    assert.equal(player.isPaused(GUILD), true);
+
+    await enqueue(player, 'https://tiktok.com/@a/video/2');
+    assert.equal(player.pause(GUILD), false, 'đang dừng rồi thì không pause lần nữa');
+
+    // Bài 1 hết (hoặc bị bỏ) => hàng đợi sang bài 2
+    lib.player.handlers.idle.forEach((handler) => handler());
+    await tick(120);
+
+    assert.equal(played.length, 2, 'bài 2 phải được phát');
+    assert.equal(lib.player.paused, false, 'bài 2 KHÔNG được ở trạng thái tạm dừng');
+    assert.equal(player.isPaused(GUILD), false, 'cờ tạm dừng phải được xoá khi sang bài mới');
+  });
+
+  it('bỏ bài (skip) khi đang tạm dừng thì cờ tạm dừng được xoá luôn', async () => {
+    const { player } = stickyPlayer();
+    await enqueue(player, 'https://tiktok.com/@a/video/1');
+    await tick();
+    player.pause(GUILD);
+    assert.equal(player.isPaused(GUILD), true);
+
+    assert.equal(player.skip(GUILD), true);
+    assert.equal(player.isPaused(GUILD), false, 'sau khi bỏ bài, bài sau phải phát bình thường');
   });
 });
 

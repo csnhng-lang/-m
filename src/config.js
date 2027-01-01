@@ -240,6 +240,11 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     // Bao lâu cập nhật thanh tiến trình trên thẻ "đang phát" (giây). 0 = không tự cập nhật.
     // 3 giây: mức nhanh nhất Discord còn cho sửa tin nhắn thoải mái, thanh bám sát thời gian thật
     musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 3, { minimum: 0 }),
+    // Kiểu thanh tiến trình: 'gif' = ảnh ĐỘNG (mượt thật), 'png' = ảnh tĩnh, 'text' = chỉ ký tự
+    musicBarStyle: String(env.MUSIC_BAR_STYLE ?? 'png').trim().toLowerCase(),
+    // GIF dài bao nhiêu giây (bot gửi lại ảnh mới khi sắp hết) và bao nhiêu hình/giây
+    musicBarGifSeconds: getInt(env, 'MUSIC_BAR_GIF_SECONDS', 10, { minimum: 4 }),
+    musicBarGifFps: getInt(env, 'MUSIC_BAR_GIF_FPS', 8, { minimum: 5, maximum: 12 }),
     // Bài ngắn hơn mức này (phút) thì phát TRỰC TIẾP, không tải file. 0 = luôn tải file.
     musicStreamMaxMinutes: getInt(env, 'MUSIC_STREAM_MAX_MINUTES', 300, { minimum: 0 }),
     // Spotify không cho tải nhạc (DRM). Có 2 khoá này bot mới đọc được album/playlist Spotify.
@@ -286,6 +291,9 @@ export function redactConfig(config) {
     musicLibraryDir: config.musicLibraryDir,
     musicLibraryMax: config.musicLibraryMax,
     musicNowPlayingRefreshSeconds: config.musicNowPlayingRefreshSeconds,
+    musicBarStyle: config.musicBarStyle,
+    musicBarGifSeconds: config.musicBarGifSeconds,
+    musicBarGifFps: config.musicBarGifFps,
     musicStreamMaxMinutes: config.musicStreamMaxMinutes,
     spotifyClientId: config.spotifyClientId,
     spotifyClientSecret: config.spotifyClientSecret,

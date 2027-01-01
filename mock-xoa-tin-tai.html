@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trước / sau — tin "vẫn đang tải"</title></head>
+<body style="margin:0;padding:22px 12px;background:#0b0d12;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;display:flex;justify-content:center;">
+<div style="width:390px;max-width:100%;">
+
+  <div style="color:#e8ecf5;font-size:15px;font-weight:700;text-align:center;margin-bottom:3px;">Thẻ nhạc hiện là tin tạm biến mất</div>
+  <div style="color:#6f7a90;font-size:11.5px;text-align:center;margin-bottom:16px;">commit 45265e2</div>
+
+  <!-- TRƯỚC -->
+  <div style="background:#1a1d24;border:1px solid #3a2222;border-radius:14px;padding:12px;margin-bottom:12px;">
+    <div style="color:#ff9b9b;font-size:11.5px;font-weight:700;margin-bottom:9px;">TRƯỚC — hai tin chồng nhau</div>
+
+    <div style="background:#20252f;border:1px solid #2c333f;border-left:3px solid #8b5cf6;border-radius:10px;padding:9px 11px;margin-bottom:7px;">
+      <div style="color:#b9a3ff;font-size:10.5px;margin-bottom:3px;">▸ ĐANG PHÁT · hi</div>
+      <div style="color:#9db8ff;font-size:12.5px;font-weight:700;">cho doi co dang so</div>
+      <div style="color:#8b93a7;font-size:10.5px;margin-top:3px;">🎧 0 bài chờ · ⏱ 4:40</div>
+    </div>
+
+    <div style="background:#20252f;border:1px solid #2c333f;border-left:3px solid #7fe0a6;border-radius:10px;padding:9px 11px;">
+      <div style="color:#9ff0c0;font-size:11px;font-weight:700;margin-bottom:3px;">⏳ Vẫn đang tải nhạc</div>
+      <div style="color:#b9c3d6;font-size:11px;line-height:1.5;">Video dài nên tải hơi lâu — bot vẫn đang xử lý "cho doi co dang so".</div>
+    </div>
+    <div style="color:#ff9b9b;font-size:10.5px;margin-top:7px;">↑ nhạc đã chạy rồi mà vẫn báo đang tải → tưởng bot treo</div>
+  </div>
+
+  <!-- SAU -->
+  <div style="background:#14201a;border:1px solid #245340;border-radius:14px;padding:12px;">
+    <div style="color:#7fe0a6;font-size:11.5px;font-weight:700;margin-bottom:9px;">SAU — chỉ còn thẻ nhạc</div>
+
+    <div style="background:#20252f;border:1px solid #2c333f;border-left:3px solid #8b5cf6;border-radius:10px;overflow:hidden;">
+      <div style="height:38px;background:linear-gradient(120deg,#2b3242,#1d2330);display:flex;align-items:center;gap:8px;padding:0 10px;">
+        <div style="width:22px;height:22px;border-radius:5px;background:#e05d5d;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;">▶</div>
+        <div style="color:#e8ecf5;font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">cho doi co dang so</div>
+      </div>
+      <div style="padding:8px 11px 10px;">
+        <div style="color:#8b93a7;font-size:10.5px;">🎧 0 bài chờ · ⏱ 4:40</div>
+        <div style="position:relative;height:7px;border-radius:6px;background:#2f3644;margin-top:7px;">
+          <div style="position:absolute;left:0;top:0;bottom:0;width:23%;border-radius:6px;background:linear-gradient(90deg,#f0b25a,#e08b3a);"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;color:#8b93a7;font-size:10px;margin-top:4px;"><span>1:05</span><span>4:40</span></div>
+      </div>
+      <div style="display:flex;gap:5px;padding:0 11px 10px;">
+        <div style="flex:1;text-align:center;background:#1f5c3a;border-radius:6px;color:#d7f5e3;font-size:10.5px;padding:5px 0;">⏸ Tạm dừng</div>
+        <div style="flex:1;text-align:center;background:#2b3240;border:1px solid #39424f;border-radius:6px;color:#cfd8e8;font-size:10.5px;padding:5px 0;">⏪ 15 giây</div>
+        <div style="flex:1;text-align:center;background:#2b3240;border:1px solid #39424f;border-radius:6px;color:#cfd8e8;font-size:10.5px;padding:5px 0;">⏩ 15 giây</div>
+      </div>
+    </div>
+    <div style="color:#7fe0a6;font-size:10.5px;margin-top:7px;">↑ tin "vẫn đang tải" bị xoá tự động; nếu bài phát được ngay thì bot còn không gửi nó</div>
+  </div>
+
+  <!-- chi tiết -->
+  <div style="margin-top:12px;background:#171b22;border:1px solid #262b36;border-radius:12px;padding:11px 13px;">
+    <div style="color:#8b93a7;font-size:10.5px;letter-spacing:.6px;text-transform:uppercase;margin-bottom:6px;">Dọn ở những lúc nào</div>
+    <div style="color:#c3cddf;font-size:11.5px;line-height:1.7;">
+      ✔ Thẻ nhạc hiện ra (bài bắt đầu phát)<br>
+      ✔ Hết hàng đợi / lỗi bài<br>
+      ✔ Không xoá được thì bỏ qua im lặng — bot không sập
+    </div>
+  </div>
+
+  <div style="color:#5d6a82;font-size:10.5px;text-align:center;margin-top:12px;">Panel → Check repository → Sync repository → Kill → Start</div>
+</div>
+</body>
+</html>

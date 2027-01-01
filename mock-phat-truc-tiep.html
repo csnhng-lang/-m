@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nhạc TikTok — phát trực tiếp</title>
+  </head>
+  <body style="margin:0;padding:22px 16px 34px;background:radial-gradient(120% 80% at 50% 0%,#1c2230 0%,#0d1016 55%,#080a0e 100%);font-family:-apple-system,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;color:#e9edf5;">
+    <div style="max-width:520px;margin:0 auto;">
+      <div style="font-size:12px;letter-spacing:.28em;color:#c9a227;text-transform:uppercase;">Account Bot</div>
+      <h1 style="margin:8px 0 4px;font-size:23px;font-weight:700;letter-spacing:-.02em;">Nhạc TikTok — <span style="color:#7ee0a4;">có tiếng ngay</span></h1>
+      <p style="margin:0 0 20px;font-size:13.5px;line-height:1.55;color:#98a2b6;">
+        Bot không tải cả video về đĩa nữa: lấy link nhạc rồi <b style="color:#e9edf5;">phát thẳng</b> vào kênh thoại.
+      </p>
+
+      <!-- trước / sau -->
+      <div style="display:flex;gap:12px;margin-bottom:18px;">
+        <div style="flex:1;background:linear-gradient(180deg,#171b23,#12151b);border:1px solid #262b36;border-radius:16px;padding:14px;">
+          <div style="font-size:11px;letter-spacing:.16em;color:#8b93a5;text-transform:uppercase;">Trước</div>
+          <div style="font-size:26px;font-weight:700;margin:6px 0 2px;color:#cfd5e2;">4,5s</div>
+          <div style="font-size:11.5px;color:#7c8496;line-height:1.45;">rồi mới có tiếng<br />(còn phải ghi file)</div>
+        </div>
+        <div style="flex:1;background:linear-gradient(180deg,#152a20,#101a15);border:1px solid #2b6a45;border-radius:16px;padding:14px;box-shadow:0 0 0 1px #2b6a4522,0 10px 26px -14px #2b6a45;">
+          <div style="font-size:11px;letter-spacing:.16em;color:#7ee0a4;text-transform:uppercase;">Bây giờ</div>
+          <div style="font-size:26px;font-weight:700;margin:6px 0 2px;color:#eafff2;">2,7s</div>
+          <div style="font-size:11.5px;color:#8fd3ab;line-height:1.45;">có tiếng luôn<br />(không tải file)</div>
+        </div>
+      </div>
+
+      <!-- timeline -->
+      <div style="background:linear-gradient(180deg,#141821,#0f1218);border:1px solid #242a35;border-radius:18px;padding:16px 16px 18px;margin-bottom:16px;">
+        <div style="font-size:12px;letter-spacing:.14em;color:#8b93a5;text-transform:uppercase;margin-bottom:12px;">Đo thật trong máy chủ thử</div>
+        <div style="font-size:13px;line-height:1.7;color:#c3cad8;">
+          <div style="display:flex;justify-content:space-between;gap:10px;"><span>Bấm /nhac</span><span style="color:#7c8496;">0,0s</span></div>
+          <div style="display:flex;justify-content:space-between;gap:10px;"><span>Bot lấy link nhạc</span><span style="color:#7c8496;">≈2,5s</span></div>
+          <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#7ee0a4;">🎧 Có tiếng trong kênh</span><span style="color:#7ee0a4;font-weight:700;">2,7s</span></div>
+        </div>
+        <div style="margin-top:12px;height:8px;border-radius:99px;background:#1d222c;overflow:hidden;">
+          <div style="width:60%;height:100%;background:linear-gradient(90deg,#2b6a45,#7ee0a4);"></div>
+        </div>
+        <div style="margin-top:8px;font-size:11px;color:#6f7789;">Chỉ 1 lần "dò" TikTok thay vì 2 lần như bản trước.</div>
+      </div>
+
+      <!-- bài dài -->
+      <div style="background:linear-gradient(180deg,#141821,#0f1218);border:1px solid #242a35;border-radius:18px;padding:16px;margin-bottom:16px;">
+        <div style="font-size:14px;font-weight:650;margin-bottom:6px;">Bài dài thì sao?</div>
+        <div style="font-size:12.5px;line-height:1.65;color:#a8b1c2;">
+          Bài ≤ <b style="color:#e9edf5;">15 phút</b> → phát trực tiếp như trên.<br />
+          Bài dài hơn (VD 58 phút) → vẫn tải file như cũ để <b style="color:#e9edf5;">kéo qua kéo lại</b> (tua) mượt.
+          Đổi mức này bằng biến <code style="background:#1d222c;padding:1px 5px;border-radius:5px;color:#c9a227;">MUSIC_STREAM_MAX_MINUTES</code>.
+        </div>
+      </div>
+
+      <!-- an toàn -->
+      <div style="display:flex;gap:10px;align-items:flex-start;background:#12161d;border:1px solid #222834;border-radius:14px;padding:13px 14px;">
+        <div style="font-size:16px;line-height:1;">🛡️</div>
+        <div style="font-size:12px;line-height:1.6;color:#98a2b6;">
+          Nếu TikTok chặn link trực tiếp, bot <b style="color:#e9edf5;">tự quay về cách tải file</b> — sếp không phải làm gì,
+          chỉ thấy một dòng log: <span style="color:#c9a227;">phát trực tiếp không được (…) — chuyển sang tải file</span>.
+        </div>
+      </div>
+
+      <div style="margin-top:18px;text-align:center;font-size:11px;color:#5f6779;">326/326 test đạt · ảnh mô phỏng để xem trước</div>
+    </div>
+  </body>
+</html>

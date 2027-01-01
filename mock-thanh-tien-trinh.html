@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Thanh tiến trình chạy theo bài</title>
+<style>
+  @keyframes show { 0%{opacity:0} 8%{opacity:1} 22%{opacity:1} 30%{opacity:0} 100%{opacity:0} }
+  .f { position:absolute; inset:0; width:100%; opacity:0; animation: show 12s linear infinite; }
+  .keep { width:100%; display:block; }
+</style>
+</head>
+<body style="margin:0;padding:22px 14px 34px;background:#0b0d11;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;color:#e9edf5;">
+  <div style="max-width:520px;margin:0 auto;">
+    <div style="font-size:12px;letter-spacing:.28em;color:#c9a227;text-transform:uppercase;">Account Bot</div>
+    <h1 style="margin:8px 0 4px;font-size:21px;font-weight:700;">Thanh tiến trình chạy theo bài</h1>
+    <p style="margin:0 0 16px;font-size:13px;color:#98a2b6;line-height:1.55;">
+      Đây là <b style="color:#e9edf5;">ảnh PNG thật</b> do bot vẽ (không phải CSS): thanh tô dần từ trái sang phải,
+      núm trắng chạy theo đúng thời lượng bài 3:33. Bot gửi lại ảnh mới mỗi <b style="color:#e9edf5;">5 giây</b>.
+    </p>
+
+    <div style="background:#17191e;border-left:4px solid #8b5cf6;border-radius:10px;padding:14px 16px 12px;">
+      <div style="display:flex;gap:12px;">
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:12px;color:#b9c0cc;font-weight:600;">▸ ĐANG PHÁT · Chung</div>
+          <div style="font-size:17px;font-weight:700;color:#7ea6ff;line-height:1.35;margin-top:6px;">Nắng Dưới Chân Mây · Anh Vui</div>
+        </div>
+        <div style="width:80px;height:80px;flex:0 0 80px;border-radius:8px;background:linear-gradient(145deg,#4a2b6b,#22182f);border:1px solid #2c3040;display:flex;align-items:center;justify-content:center;font-size:24px;">🌤️</div>
+      </div>
+      <div style="font-size:13px;color:#c2c8d4;margin-top:10px;">✦ Thêm bởi <span style="background:#2a3550;color:#a9c1f5;border-radius:4px;padding:1px 5px;font-size:12px;">@Dt</span></div>
+      <div style="font-size:13px;color:#c2c8d4;margin-top:8px;">🎧 <b>5</b> bài chờ&nbsp;&nbsp;·&nbsp;&nbsp;⏱ <b>3:33</b></div>
+
+      <div style="position:relative;height:26px;margin-top:12px;">
+        <img class="f" style="animation-delay:0s" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAAaCAYAAAAnr+0vAAAAnklEQVR42u3cIQrAMAyG0dxnon73v1dG7cbEBqGUvAefqYz6VSMAAAAAAAAAAAAAAAAAAAAAAAAAgGXyhcsAADQZfnfHOCVJkrRZj/E3Hw1ASZKkRkMwP3I8SZIkA1CSJEkGoCRJkgxASZIkGYCSJEkyACVJklQ1/P78A+jHRACAZh9BuxQAQJMh6DIAAAAAAAAAAAAAAAAAAAAAABUu6ae6DvyLcDYAAAAASUVORK5CYII=" alt="thanh 0s" />
+        <img class="f" style="animation-delay:2s" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAAaCAYAAAAnr+0vAAAA30lEQVR42u3cOQoCMQCG0bmPhb1ncd8u4653tR0RcVRkYoKNJu/Bd4FA4G+SqgIAAAAAAAAAAAAAAAAAAAAAAAAA4Gt1CycDADRW/XPdNLi1jm342ibUKNz2uXF8u2uThKaP9jHN3ju0Nf/c8d4irdMyXKxOtydJkgopPPwMQANQkiTlPwQNwHwGYCoXQZIkA9AANAAlSZIBaAAagJIkyQA0AA1ASZJkABqABqAkSfr318AGoAEoSZLyHX6U8QG0D6EBAAxAAABKGIJOBgAAAAAAAAAAAAAAAAAAAAB+yQXLp3Iy7w0vpQAAAABJRU5ErkJggg==" alt="thanh 40s" />
+        <img class="f" style="animation-delay:4s" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAAaCAYAAAAnr+0vAAABJElEQVR42u3cSVICMQCGUe7Dwj1nAQdEBhXRczigIINwT7ZYFAUNBaSTZcN7Vd8Fskj9m6RUAgAAAAAAAAAAAAAAAAAAAAAAAAAAgpYnOBkAkrxXF8tttXUfsV3v9xnqJtzXbrfx9VfdJVTP+o7p/rCfUzXyG2x6SGvYTKi1329e7eONjtWJa7zpMaGndZOYng+bhuqG+9vtJb7Zql5Cr1nzvN6yYpWvKpIkbQsPPwPQADQADUBJ0vkPQQPQADQAizEAU7noJEkGoAFoABqAkiQD0AA0AA1AA1CSZAAagAagAWgASpIMQAPQADQADUBJ0iW8BjYADUAD0ACUJJ3v8AOK/wG0D6EBAAxAAAAuYQg6GQAAAAAAAAAAAAAAAAAAAICi+Qdo3qtT1ZWfJQAAAABJRU5ErkJggg==" alt="thanh 80s" />
+        <img class="f" style="animation-delay:6s" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAAaCAYAAAAnr+0vAAABXElEQVR42u3cR04DMQCG0dyHBXvOQu+9QyhHoPfe75htUBSFJMqMx14gUOY96buAN/43dqUCAAAAAAAAAAAAAAAAAAAAAAAAAABQUvUcTgb4FUfDtfpPI82OYxvt7iTUWLjTzsbjO2s0kdBku/OYpnq7yGu6uMtWM2ldzSY01911UfPZ3WS1ENdtq8WElprdxbTc232olXAPna3G99hoLaH1dk9FbWT3nNdmcS+tttJ63U5op7u3ULv5vWdVjeuj0V5i+7X6Z2wHvX2FOswv1sDgkCQlFx5+BqABaAAagAagASip/4egAWgAGoAGoAH4twMwlUtMkgFoABqABqABaABKkgFoABqABqABaABKkgFoABqABqABaABKMgANQAPQADQADUADUJLXwAagAWgAGoAGoAEoqQzDD4D/+wG0D6EBAAxAAADKMASdDAAAAAAAAAAAAAAAAAAAAPSrb9BNHvGMXp/JAAAAAElFTkSuQmCC" alt="thanh 120s" />
+        <img class="f" style="animation-delay:8s" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAAaCAYAAAAnr+0vAAABq0lEQVR42u3cx1KTURyHYe7HBXuuhSJFilRBEBBQ6kZBpShFUIoU8fqyDZPJxCTkK+csmMyE55l5b+C/+m3OaWsDAAAAAAAAAAAAAAAAAAAAAAAAAACAFlRM4TI0zafOQvF/XeU+h9Zd33ZWPdnt1PYyvC+leiPqq/Y1pP7GvqU1kN9upVdx7Q1GNFTffl7DyR0kNRLW90qvIxot9yOkscYOsxrP7qi2ifCOS01GNFXtJK83yf1Mazq/00ozcZ29jWi2vl9ZzaX3O6l3YZ2Xmo9soVC8CG2xscus3qd39bil8P4sR7ZS7jqkD8ndpPUxu9vaViNaKxTvYlqv9jevjfTuk9rM71+lrXKhXrR3SE9S9vAzAA1AA9AANAANQAPQAFTrD0ED0AA0AA1AA9AANACfbgDGMlJkABqABqABaAAagAagASgZgAagAWgAGoAGoAFoAEoGoAFoABqABqABaAAagJIBaAAagAagAWgAGoAGoBT3GtgANAANQAPQADQADUADUK07/ACA5nwA7UNoAAADEACA5zAEXQYAAAAAAAAAAAAAAAAAAOA5ewDm2ORshQMocAAAAABJRU5ErkJggg==" alt="thanh 160s" />
+        <img class="f" style="animation-delay:10s" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAAaCAYAAAAnr+0vAAAB6UlEQVR42u3cx1IUURiGYe6HhXuvRQWzophzwgAmojmLCioKJuDaZtvUVNc4obtPn0NRItTzVL37rrP6Nv339QEAAAAAAAAAAAAAAAAAAAAAAAAAAABsMVmF//qjx3c1sr/tzpuIbU93k6EGwk11NhjfdLO9Ce1rNxPT/mKPqjpQ3+NWB9N6ciihw909retIec/KOhrX81ZDCR3LexHT8WIvQw2He9XZifheNzuZ0Kl2b+o6Xd7bqs7U967V2bTen0vofHezoS5U96Gsi3F9bHYpscuN7FNsV4rNhbpa3Xxv1+L7fD2xG3lfYhop72tVN8MtdHYroduN7FtKd9p9r2u0usWyxupbanU3oXt5P2K7X+xnVQ/C/ertYXy/xxObyPsT02R5y2VN1bfS2XRCM41sNVCs/h07N63w8DMADUAD0AA0AA1AA9AANAC33QAsDEED0AA0AA1AA9AANAANQANwfQMwlQFoABqABqABaAAagAagAWgAGoAGoAFoABqABqABaAAagAagAWgAGoAGoAFoABqABqABaAAagAagAWgAGoAGoAFoABqABuDG/w1sABqABqABaAAagAagAWgAbpsB6EojAMA/OAC9pQ5CAwBgAAIAsM4h6GUAAAAAAAAAAAAAAAAAAICwNQ3F8FokNtq3AAAAAElFTkSuQmCC" alt="thanh 200s" />
+        <img class="keep" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAAaCAYAAAAnr+0vAAAAnklEQVR42u3cIQrAMAyG0dxnon73v1dG7cbEBqGUvAefqYz6VSMAAAAAAAAAAAAAAAAAAAAAAAAAgGXyhcsAADQZfnfHOCVJkrRZj/E3Hw1ASZKkRkMwP3I8SZIkA1CSJEkGoCRJkgxASZIkGYCSJEkyACVJklQ1/P78A+jHRACAZh9BuxQAQJMh6DIAAAAAAAAAAAAAAAAAAAAAABUu6ae6DvyLcDYAAAAASUVORK5CYII=" alt="thanh tiến trình" />
+      </div>
+      <div style="font-size:12px;color:#8b93a5;margin-top:6px;">0:00 ⎯ 3:33</div>
+      <div style="font-size:11px;color:#6f7789;margin-top:8px;">Bot nhạc · cập nhật mỗi 5 giây</div>
+    </div>
+
+    <div style="display:flex;gap:10px;align-items:flex-start;background:#12161d;border:1px solid #222834;border-radius:12px;padding:13px 14px;margin-top:14px;font-size:12px;color:#98a2b6;line-height:1.6;">
+      <div style="font-size:16px;">⚙️</div>
+      <div>Vị trí thanh lấy từ <b style="color:#e9edf5;">số giây âm thanh đã phát thật</b> (playbackDuration) chứ không phải đồng hồ treo tường — nên thanh không chạy nhanh hơn bài và không bị lệch về cuối bài.</div>
+    </div>
+
+    <div style="margin-top:12px;text-align:center;font-size:11px;color:#5f6779;">Ảnh PNG thật · bản trên main: 45e73d1 · 350/350 test đạt</div>
+  </div>
+</body>
+</html>

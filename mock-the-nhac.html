@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Thẻ nhạc mới — thanh tiến trình chạy</title>
+    <style>
+      @keyframes runbar {
+        0% { width: 6%; }
+        55% { width: 62%; }
+        100% { width: 94%; }
+      }
+      @keyframes clock { 0% { opacity: .45; } 50% { opacity: 1; } 100% { opacity: .45; } }
+    </style>
+  </head>
+  <body style="margin:0;padding:22px 14px 34px;background:#0b0d11;font-family:-apple-system,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;color:#e9edf5;">
+    <div style="max-width:520px;margin:0 auto;">
+      <div style="font-size:12px;letter-spacing:.28em;color:#c9a227;text-transform:uppercase;">Account Bot</div>
+      <h1 style="margin:8px 0 4px;font-size:21px;font-weight:700;">Thẻ nhạc mới</h1>
+      <p style="margin:0 0 16px;font-size:13px;color:#98a2b6;line-height:1.55;">
+        Bố cục giống thẻ bot lớn sếp gửi: ảnh bìa, người đăng, người thêm bài, hàng đợi, thanh tiến trình
+        nằm sát dưới — và <b style="color:#e9edf5;">thanh tự nhích mỗi 5 giây</b>.
+      </p>
+
+      <!-- ===== thẻ nhạc ===== -->
+      <div style="background:#17191e;border-left:4px solid #8b5cf6;border-radius:10px;padding:14px 16px 12px;position:relative;">
+        <div style="display:flex;gap:12px;">
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:12px;color:#b9c0cc;font-weight:600;">▸ ĐANG PHÁT · Chung</div>
+            <div style="font-size:17px;font-weight:700;color:#7ea6ff;line-height:1.35;margin-top:6px;">
+              TOP 30 NHẠC REMIX HOT TREND CUỐN BAY TIKTOK 2025
+            </div>
+          </div>
+          <div style="width:86px;height:86px;flex:0 0 86px;border-radius:8px;background:linear-gradient(145deg,#4a2b6b,#22182f);border:1px solid #2c3040;display:flex;align-items:center;justify-content:center;font-size:26px;">🌤️</div>
+        </div>
+
+        <div style="font-size:13.5px;color:#d5dae4;margin-top:10px;line-height:1.6;">
+          <b>Nắng Dưới Chân Mây · Anh Vui</b>
+        </div>
+        <div style="font-size:13px;color:#c2c8d4;margin-top:2px;">✦ Thêm bởi <span style="background:#2a3550;color:#a9c1f5;border-radius:4px;padding:1px 5px;font-size:12px;">@Dt</span></div>
+        <div style="font-size:13px;color:#c2c8d4;margin-top:8px;">🎧 <b>5</b> bài chờ&nbsp;&nbsp;·&nbsp;&nbsp;⏱ <b>2:39:42</b></div>
+
+        <!-- thanh tiến trình chạy -->
+        <div style="margin-top:12px;height:6px;border-radius:99px;background:#2b2f3a;overflow:hidden;">
+          <div style="height:100%;border-radius:99px;background:linear-gradient(90deg,#8b5cf6,#b794f6);animation:runbar 8s linear infinite alternate;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:#8b93a5;margin-top:6px;">
+          <span style="animation:clock 2s ease-in-out infinite;">1:12</span>
+          <span>2:39:42</span>
+        </div>
+
+        <div style="font-size:11px;color:#6f7789;margin-top:10px;">Bot nhạc · cập nhật mỗi 5 giây</div>
+      </div>
+
+      <!-- nút -->
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <div style="flex:1;text-align:center;background:#2b2f3a;border-radius:8px;padding:10px 0;font-size:13px;color:#dfe4ee;">⏪ 15s</div>
+        <div style="flex:1.2;text-align:center;background:#2b2f3a;border-radius:8px;padding:10px 0;font-size:13px;color:#dfe4ee;">⏸ Tạm dừng</div>
+        <div style="flex:1;text-align:center;background:#2b2f3a;border-radius:8px;padding:10px 0;font-size:13px;color:#dfe4ee;">15s ⏩</div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <div style="flex:1;text-align:center;background:#3a2b2b;border-radius:8px;padding:10px 0;font-size:13px;color:#f0d6d6;">⏭ Bỏ bài</div>
+        <div style="flex:1;text-align:center;background:#3a2323;border-radius:8px;padding:10px 0;font-size:13px;color:#f3cfcf;">⏹ Dừng</div>
+      </div>
+      <div style="margin-top:8px;background:#22252d;border:1px solid #333845;border-radius:8px;padding:11px 12px;font-size:13px;color:#98a2b6;">
+        ⏩ Tua đến đoạn khác… <span style="float:right;color:#6f7789;">▾</span>
+      </div>
+
+      <div style="margin-top:18px;background:#12161d;border:1px solid #222834;border-radius:12px;padding:13px 14px;font-size:12px;color:#98a2b6;line-height:1.6;">
+        <b style="color:#e9edf5;">Vì sao không phải thanh kéo được?</b> Discord không cho bot vẽ thanh trượt
+        trong tin nhắn như trình phát video. Bot làm giống cách các bot lớn: <b style="color:#e9edf5;">sửa lại
+        thẻ mỗi 5 giây</b> nên thanh và mốc thời gian nhích dần; muốn nhảy đoạn thì bấm nút ⏪/⏩ hoặc menu Tua.
+      </div>
+
+      <div style="margin-top:12px;text-align:center;font-size:11px;color:#5f6779;">Ảnh mô phỏng (thanh chạy bằng CSS) · bản trên main: c1db236 · 342/342 test đạt</div>
+    </div>
+  </body>
+</html>
