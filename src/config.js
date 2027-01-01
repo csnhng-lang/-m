@@ -188,8 +188,9 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     throw new ConfigError('COMMAND_PREFIX không hợp lệ (1-16 ký tự, không có khoảng trắng)');
   }
 
-  // Lệnh nhạc gõ chữ: `MUSIC_PREFIXES="!p,!play,!nhac"` (đặt rỗng "" để tắt hẳn).
-  const rawMusicPrefixes = env.MUSIC_PREFIXES ?? '!p,!play,!nhac';
+  // Lệnh nhạc gõ chữ: mặc định `P!` (không trùng bot nhạc khác trong server).
+  // Đổi bằng `MUSIC_PREFIXES="P!,!nhac"`; đặt rỗng "" để tắt hẳn.
+  const rawMusicPrefixes = env.MUSIC_PREFIXES ?? 'P!';
   const musicPrefixes = String(rawMusicPrefixes)
     .split(',')
     .map((item) => item.trim())

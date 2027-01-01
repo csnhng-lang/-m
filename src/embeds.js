@@ -592,9 +592,9 @@ export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled 
     .addFields({
       name: 'Lệnh gõ chữ (nhanh trên điện thoại)',
       value:
-        '`!p <link TikTok/YouTube/SoundCloud/Spotify…>` — phát link\n' +
-        '`!p <tên bài>` — tự tìm rồi phát · hoặc gửi kèm **file nhạc** sau `!p`\n' +
-        '`!p bo` bỏ bài · `!p dung` dừng · `!p roi` rời kênh · `!p` hàng đợi · `!p kho` kho nhạc',
+        '`P! <link TikTok/YouTube/SoundCloud/Spotify…>` — phát link\n' +
+        '`P! <tên bài>` — tự tìm rồi phát · hoặc gửi kèm **file nhạc** sau `P!`\n' +
+        '`P! bo` bỏ bài · `P! dung` dừng · `P! roi` rời kênh · `P!` hàng đợi · `P! kho` kho nhạc',
       inline: false,
     })
     .setFooter({ text: 'Dữ liệu do server tự quản lý · không chia sẻ ra ngoài' });

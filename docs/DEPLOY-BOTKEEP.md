@@ -322,9 +322,10 @@ Audit Log — vẫn hiện đúng người thực hiện, chỉ không có lý d
 
 Sếp **không cần sửa Environment trên panel** — đặt ngay trong Discord:
 
-**Lệnh gõ chữ (nhanh trên điện thoại):** `!p <link>` · `!p <tên bài>` · **gửi kèm file nhạc sau `!p`** ·
-`!p bo` (bỏ bài) · `!p dung` (dừng) · `!p roi` (rời kênh) · `!p` (hàng đợi) · `!p kho`, `!p luu <mã>`.
-Mặc định nhận cả `!p`, `!play`, `!nhac` — đổi bằng biến môi trường `MUSIC_PREFIXES` (rỗng = tắt).
+**Lệnh gõ chữ (nhanh trên điện thoại):** `P! <link>` · `P! <tên bài>` · **gửi kèm file nhạc sau `P!`** ·
+`P! bo` (bỏ bài) · `P! dung` (dừng) · `P! roi` (rời kênh) · `P!` (hàng đợi) · `P! kho`, `P! luu <mã>`.
+Tiền tố mặc định **`P!`** (không phân biệt hoa thường, gõ dính liền được) — chọn vậy vì server còn bot nhạc
+khác dùng `!p`. Đổi bằng `MUSIC_PREFIXES` (rỗng = tắt), ví dụ `MUSIC_PREFIXES="P!,!nhac"`.
 Lệnh chữ dùng chung logic với `/nhac` nên có đủ thẻ điều khiển + thanh tiến trình.
 
 | Việc | Lệnh (gõ trong Discord) |

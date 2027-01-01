@@ -251,9 +251,9 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 /nhac link:https://www.tiktok.com/@user/video/7234567890123456789
 /nhac link:https://soundcloud.com/artist/track
 /nhac link:https://www.youtube.com/watch?v=dQw4w9WgXcQ
-!p https://youtu.be/dQw4w9WgXcQ          (gõ chữ, không cần dấu /)
-!p Chờ Đợi Có Đáng Sợ                   (tên bài)
-!p  +  gửi kèm file nhạc                (đính kèm tin nhắn)
+P! https://youtu.be/dQw4w9WgXcQ         (gõ chữ, không cần dấu /)
+P! Chờ Đợi Có Đáng Sợ                   (tên bài)
+P!  +  gửi kèm file nhạc                (đính kèm tin nhắn)
 /nhac link:Chờ Đợi Có Đáng Sợ        (gõ tên bài, không cần link)
 /nhac link:https://open.spotify.com/track/xxxx
 /nhac file:<tải file mp3 từ máy lên>
@@ -273,19 +273,20 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | Trang khác (Facebook, Vimeo, SoundCloud khác…) | đưa thẳng cho **yt-dlp** thử — hỗ trợ hơn 1.800 trang |
 | **Gõ tên bài** (không cần link) | bot tìm **SoundCloud** trước, không có thì tìm **YouTube**, rồi phát bản khớp nhất |
 
-**Lệnh gõ chữ `!p`** (nhanh hơn `/nhac` trên điện thoại — dùng chung đúng một bộ logic):
+**Lệnh gõ chữ `P!`** (nhanh hơn `/nhac` trên điện thoại — dùng chung đúng một bộ logic):
 
 | Gõ | Việc |
 |---|---|
-| `!p <link>` | phát link (YouTube, TikTok, SoundCloud, Spotify, Deezer…) |
-| `!p <tên bài>` | tự tìm SoundCloud → YouTube rồi phát |
-| `!p` + gửi kèm **file nhạc** | phát file đính kèm (mp3, m4a, wav, ogg, flac ≤ 25 MB) |
-| `!p bo` · `!p dung` · `!p roi` | bỏ bài · dừng · dừng và rời kênh |
-| `!p` · `!p hangdoi` | xem đang phát + hàng đợi |
-| `!p kho` · `!p luu <mã>` | xem kho nhạc · phát lại bài đã lưu |
+| `P! <link>` | phát link (YouTube, TikTok, SoundCloud, Spotify, Deezer…) |
+| `P! <tên bài>` | tự tìm SoundCloud → YouTube rồi phát |
+| `P!` + gửi kèm **file nhạc** | phát file đính kèm (mp3, m4a, wav, ogg, flac ≤ 25 MB) |
+| `P! bo` · `P! dung` · `P! roi` | bỏ bài · dừng · dừng và rời kênh |
+| `P!` · `P! hangdoi` | xem đang phát + hàng đợi |
+| `P! kho` · `P! luu <mã>` | xem kho nhạc · phát lại bài đã lưu |
 
-Tiền tố đổi được bằng `MUSIC_PREFIXES="!p,!play,!nhac"` (mặc định nhận **cả 3**); đặt chuỗi rỗng để tắt.
-Lệnh chữ **không đụng** lệnh `/` và không nuốt tin nhắn thường (`!playlist …` không bị hiểu là `!play`).
+Tiền tố mặc định là **`P!`** (không phân biệt hoa thường: `P!`, `p!` đều được, gõ dính liền `P!chờ đợi` cũng được).
+Chọn `P!` vì server còn **bot nhạc khác cũng dùng `!p`** — trước đây hai bot tranh nhau trả lời. Đổi tiền tố bằng
+`MUSIC_PREFIXES="P!,!nhac"`; đặt chuỗi rỗng để tắt. Lệnh chữ **không đụng** lệnh `/`, không tranh lệnh `!p` của bot khác.
 
 - Link dán từ điện thoại (`vm.tiktok.com/...`, `vt.tiktok.com/...`, `on.soundcloud.com/...`) cũng được — bot tự theo dõi chuyển hướng.
 - Bot phát **trong kênh thoại đang treo 24/7**; nếu chưa bật treo thì phát trong kênh thoại của người gõ lệnh

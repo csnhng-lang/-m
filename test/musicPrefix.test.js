@@ -1,9 +1,10 @@
 /**
- * Test lệnh nhạc gõ chữ (`!p`, `!play`, `!nhac`).
+ * Test lệnh nhạc gõ chữ (`P!`, `p!`).
  *
  * Trọng tâm:
  * - Đọc đúng câu người dùng gõ (link, tên bài có dấu cách, file đính kèm, bo/dung/roi/kho).
- * - Không nuốt nhầm tin nhắn thường (`!playlist` không phải `!play`) và không phá lệnh `/`.
+ * - Tiền tố `P!` **không trùng bot khác**: `!p`, `!play`… không còn bị bot mình nhận.
+ * - Không nuốt nhầm tin nhắn thường, và giữ luật cũ cho tiền tố kết thúc bằng chữ (`!playlist` ≠ `!play`).
  * - Lớp giả lập interaction: trả lời lần đầu bằng reply, các lần sau SỬA chính tin đó
  *   (để thẻ điều khiển neo đúng chỗ như `/nhac`).
  */
@@ -52,81 +53,106 @@ function fakeMessage(content = '', { attachments = [], memberChannel = 'V1' } = 
 }
 
 describe('parseMusicPrefixCommand — đọc câu người dùng gõ', () => {
-  it('nhận cả 3 tiền tố mặc định', () => {
-    assert.deepEqual(MUSIC_PREFIXES, ['!p', '!play', '!nhac']);
-    for (const prefix of MUSIC_PREFIXES) {
+  it('tiền tố mặc định là P! (đổi khỏi !p vì trùng bot khác)', () => {
+    assert.deepEqual(MUSIC_PREFIXES, ['P!']);
+  });
+
+  it('nhận P! và p! (không phân biệt hoa thường)', () => {
+    for (const prefix of ['P!', 'p!']) {
       const parsed = parseMusicPrefixCommand(`${prefix} https://youtu.be/abc`);
       assert.equal(parsed.action, 'play');
       assert.equal(parsed.link, 'https://youtu.be/abc');
-      assert.equal(parsed.prefix, prefix);
     }
   });
 
+  it('gõ dính liền cũng được: P!chờ đợi', () => {
+    const parsed = parseMusicPrefixCommand('P!chờ đợi có đáng sợ');
+    assert.equal(parsed.action, 'play');
+    assert.equal(parsed.link, 'chờ đợi có đáng sợ');
+  });
+
+  it('KHÔNG còn nhận !p / !play (để không tranh lệnh với bot khác)', () => {
+    assert.equal(parseMusicPrefixCommand('!p https://youtu.be/abc'), null);
+    assert.equal(parseMusicPrefixCommand('!play abc'), null);
+    assert.equal(parseMusicPrefixCommand('!nhac abc'), null);
+  });
+
   it('link TikTok vẫn nhận như cũ', () => {
-    const parsed = parseMusicPrefixCommand('!p https://www.tiktok.com/@a/video/1');
+    const parsed = parseMusicPrefixCommand('P! https://www.tiktok.com/@a/video/1');
     assert.equal(parsed.action, 'play');
     assert.match(parsed.link, /tiktok\.com/);
   });
 
   it('tên bài có dấu cách thì lấy nguyên cả câu', () => {
-    const parsed = parseMusicPrefixCommand('!p Chờ Đợi Có Đáng Sợ Andiez');
+    const parsed = parseMusicPrefixCommand('P! Chờ Đợi Có Đáng Sợ Andiez');
     assert.equal(parsed.action, 'play');
     assert.equal(parsed.link, 'Chờ Đợi Có Đáng Sợ Andiez');
   });
 
   it('tên bài bọc trong nháy thì bỏ nháy', () => {
-    assert.equal(parseMusicPrefixCommand('!p "Chờ Đợi Có Đáng Sợ"').link, 'Chờ Đợi Có Đáng Sợ');
-    assert.equal(parseMusicPrefixCommand("!p 'Nơi Này Có Anh'").link, 'Nơi Này Có Anh');
+    assert.equal(parseMusicPrefixCommand('P! "Chờ Đợi Có Đáng Sợ"').link, 'Chờ Đợi Có Đáng Sợ');
+    assert.equal(parseMusicPrefixCommand("P! 'Nơi Này Có Anh'").link, 'Nơi Này Có Anh');
   });
 
   it('không phân biệt hoa thường và khoảng trắng thừa', () => {
-    const parsed = parseMusicPrefixCommand('   !P    https://youtu.be/abc   ');
+    const parsed = parseMusicPrefixCommand('   p!    https://youtu.be/abc   ');
     assert.equal(parsed.action, 'play');
     assert.equal(parsed.link, 'https://youtu.be/abc');
   });
 
   it('các lệnh điều khiển: bo / dung / roi / hangdoi', () => {
-    assert.equal(parseMusicPrefixCommand('!p bo').action, 'skip');
-    assert.equal(parseMusicPrefixCommand('!p skip').action, 'skip');
-    assert.equal(parseMusicPrefixCommand('!p bỏ').action, 'skip');
-    assert.equal(parseMusicPrefixCommand('!p dung').action, 'stop');
-    assert.equal(parseMusicPrefixCommand('!p dừng').action, 'stop');
-    assert.equal(parseMusicPrefixCommand('!p roi').action, 'leave');
-    assert.equal(parseMusicPrefixCommand('!p hangdoi').action, 'queue');
-    assert.equal(parseMusicPrefixCommand('!p q').action, 'queue');
+    assert.equal(parseMusicPrefixCommand('P! bo').action, 'skip');
+    assert.equal(parseMusicPrefixCommand('P! skip').action, 'skip');
+    assert.equal(parseMusicPrefixCommand('P! bỏ').action, 'skip');
+    assert.equal(parseMusicPrefixCommand('P! dung').action, 'stop');
+    assert.equal(parseMusicPrefixCommand('P! dừng').action, 'stop');
+    assert.equal(parseMusicPrefixCommand('P! roi').action, 'leave');
+    assert.equal(parseMusicPrefixCommand('P! hangdoi').action, 'queue');
+    assert.equal(parseMusicPrefixCommand('P! q').action, 'queue');
+  });
+
+  it('gõ dính liền với lệnh điều khiển: P!bo', () => {
+    assert.equal(parseMusicPrefixCommand('P!bo').action, 'skip');
+    assert.equal(parseMusicPrefixCommand('P!dung').action, 'stop');
   });
 
   it('không có gì sau tiền tố => xem hàng đợi', () => {
-    assert.equal(parseMusicPrefixCommand('!p').action, 'queue');
-    assert.equal(parseMusicPrefixCommand('!play   ').action, 'queue');
+    assert.equal(parseMusicPrefixCommand('P!').action, 'queue');
+    assert.equal(parseMusicPrefixCommand('p!   ').action, 'queue');
   });
 
   it('luu <mã> => phát bài trong kho; kho => xem danh sách', () => {
-    const saved = parseMusicPrefixCommand('!p luu m1abc');
+    const saved = parseMusicPrefixCommand('P! luu m1abc');
     assert.equal(saved.action, 'saved');
     assert.equal(saved.savedId, 'm1abc');
-    const list = parseMusicPrefixCommand('!p kho');
+    const list = parseMusicPrefixCommand('P! kho');
     assert.equal(list.action, 'saved');
     assert.equal(list.savedId, null);
   });
 
   it('KHÔNG nuốt nhầm tin nhắn thường', () => {
-    assert.equal(parseMusicPrefixCommand('!playlist hay quá'), null, '`!playlist` không phải `!play`');
-    assert.equal(parseMusicPrefixCommand('!pm'), null);
+    assert.equal(parseMusicPrefixCommand('!playlist hay quá'), null, '`!playlist` không phải lệnh bot');
     assert.equal(parseMusicPrefixCommand('!info @ai'), null, 'lệnh hồ sơ vẫn của bot');
     assert.equal(parseMusicPrefixCommand('mình thích bài này'), null);
     assert.equal(parseMusicPrefixCommand(''), null);
     assert.equal(parseMusicPrefixCommand('!'), null);
+    assert.equal(parseMusicPrefixCommand('P'), null);
+  });
+
+  it('tiền tố kết thúc bằng CHỮ vẫn phải có khoảng trắng (luật cũ giữ nguyên)', () => {
+    // ai đặt MUSIC_PREFIXES="!p" thì `!playlist` vẫn không bị hiểu nhầm
+    assert.equal(parseMusicPrefixCommand('!playlist hay', { prefixes: ['!p'] }), null);
+    assert.equal(parseMusicPrefixCommand('!p hay', { prefixes: ['!p'] }).action, 'play');
   });
 
   it('tắt được bằng danh sách rỗng', () => {
-    assert.equal(parseMusicPrefixCommand('!p abc', { prefixes: [] }), null);
+    assert.equal(parseMusicPrefixCommand('P! abc', { prefixes: [] }), null);
   });
 });
 
 describe('MessageMusicInteraction — giả lập interaction cho tin nhắn chữ', () => {
   it('trả lời lần đầu bằng reply, lần sau SỬA chính tin đó', async () => {
-    const { message, sent, replyPayloads } = fakeMessage('!p https://youtu.be/abc');
+    const { message, sent, replyPayloads } = fakeMessage('P! https://youtu.be/abc');
     const adapter = new MessageMusicInteraction(message, { link: 'https://youtu.be/abc' });
 
     await adapter.deferReply();
@@ -188,7 +214,7 @@ describe('MessageMusicInteraction — giả lập interaction cho tin nhắn ch�
   });
 });
 
-describe('!p — chạy đúng logic của /nhac', () => {
+describe('P! — chạy đúng logic của /nhac', () => {
   function fakeCtx(overrides = {}) {
     const calls = { enqueued: [] };
     const ctx = {
@@ -209,8 +235,8 @@ describe('!p — chạy đúng logic của /nhac', () => {
     return { ctx, calls };
   }
 
-  it('!p kèm link YouTube => vào hàng đợi + neo thẻ vào tin trả lời', async () => {
-    const { message, sent, replyPayloads } = fakeMessage('!p https://youtu.be/abc');
+  it('P! kèm link YouTube => vào hàng đợi + neo thẻ vào tin trả lời', async () => {
+    const { message, sent, replyPayloads } = fakeMessage('P! https://youtu.be/abc');
     const { ctx, calls } = fakeCtx();
     const parsed = parseMusicPrefixCommand(message.content);
     const adapter = new MessageMusicInteraction(message, { link: parsed.link, action: parsed.action });
@@ -220,12 +246,12 @@ describe('!p — chạy đúng logic của /nhac', () => {
     assert.equal(calls.enqueued.length, 1, 'phải xếp bài');
     assert.equal(calls.enqueued[0].url, 'https://youtu.be/abc');
     assert.equal(replyPayloads.length, 1);
-    assert.equal(calls.anchored.interaction, adapter, 'thẻ phải neo vào tin trả lời của !p');
+    assert.equal(calls.anchored.interaction, adapter, 'thẻ phải neo vào tin trả lời của P!');
     assert.equal(adapter.message, sent);
   });
 
-  it('!p kèm TÊN BÀI => chuyển nguyên tên cho bước tìm nhạc', async () => {
-    const { message } = fakeMessage('!p Chờ Đợi Có Đáng Sợ');
+  it('P! kèm TÊN BÀI => chuyển nguyên tên cho bước tìm nhạc', async () => {
+    const { message } = fakeMessage('P! Chờ Đợi Có Đáng Sợ');
     const { ctx, calls } = fakeCtx();
     let queried = null;
     ctx.music.resolveInputs = async (parsed) => {
@@ -242,9 +268,9 @@ describe('!p — chạy đúng logic của /nhac', () => {
     assert.equal(calls.enqueued.length, 1);
   });
 
-  it('!p kèm FILE nhạc => gọi enqueueAttachment (không cần link)', async () => {
+  it('P! kèm FILE nhạc => gọi enqueueAttachment (không cần link)', async () => {
     const file = { url: 'https://cdn.discordapp.com/a.mp3', size: 2048, name: 'a.mp3' };
-    const { message } = fakeMessage('!p', { attachments: [file] });
+    const { message } = fakeMessage('P!', { attachments: [file] });
     const { ctx, calls } = fakeCtx();
     calls.attachments = [];
     ctx.music.enqueueAttachment = async ({ attachment, ...rest }) => {
@@ -260,8 +286,8 @@ describe('!p — chạy đúng logic của /nhac', () => {
     assert.equal(calls.enqueued.length, 0);
   });
 
-  it('!p bo => bỏ bài đang phát (không xếp bài mới)', async () => {
-    const { message } = fakeMessage('!p bo');
+  it('P! bo => bỏ bài đang phát (không xếp bài mới)', async () => {
+    const { message } = fakeMessage('P! bo');
     const { ctx, calls } = fakeCtx();
     calls.skipped = 0;
     ctx.music.status = () => ({ current: { title: 'Bài cũ' }, tracks: [], channelId: 'V1' });

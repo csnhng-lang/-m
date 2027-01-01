@@ -93,7 +93,7 @@ export function buildIntents(config) {
     GatewayIntentBits.GuildMembers, // cần cho vai trò / ngày vào server
     GatewayIntentBits.GuildMessages,
   ];
-  // Cần đọc nội dung tin nhắn khi: bot trả lời theo mention, HOẶC có lệnh nhạc gõ chữ (`!p`).
+  // Cần đọc nội dung tin nhắn khi: bot trả lời theo mention, HOẶC có lệnh nhạc gõ chữ (`P!`).
   if (config.mentionTrigger !== 'off' || (config.musicPrefixes ?? []).length) {
     intents.push(GatewayIntentBits.MessageContent);
   }
@@ -985,7 +985,7 @@ export class AccountBot {
   }
 
   /**
-   * Xử lý lệnh nhạc gõ chữ (`!p …`).
+   * Xử lý lệnh nhạc gõ chữ (`P! …`).
    *
    * Dùng lại **nguyên vẹn** `handleMusicCommand` của `/nhac` nhờ lớp `MessageMusicInteraction`,
    * nên hàng đợi, thẻ điều khiển, thanh tiến trình, kho nhạc hoạt động y như lệnh `/`.
@@ -1020,7 +1020,7 @@ export class AccountBot {
     });
 
     try {
-      // `!p kho` (không kèm mã bài) => xem kho nhạc; còn lại dùng chung logic với /nhac.
+      // `P! kho` (không kèm mã bài) => xem kho nhạc; còn lại dùng chung logic với /nhac.
       if (parsed.action === 'saved' && !parsed.savedId) {
         await handleLibraryCommand(adapter, this.ctx);
       } else {
@@ -1041,7 +1041,7 @@ export class AccountBot {
 
     const content = message.content ?? '';
 
-    // Lệnh nhạc gõ chữ: `!p <link | tên bài | kèm file>`, `!p bo`, `!p dung`, `!p roi`, `!p`…
+    // Lệnh nhạc gõ chữ: `P! <link | tên bài | kèm file>`, `P! bo`, `P! dung`, `P! roi`, `P!`…
     const musicCall = parseMusicPrefixCommand(content, {
       prefixes: this.config.musicPrefixes?.length ? this.config.musicPrefixes : MUSIC_PREFIXES,
     });

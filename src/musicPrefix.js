@@ -9,8 +9,14 @@
  * @module musicPrefix
  */
 
-/** Tiền tố mặc định — chấp nhận cả 3 kiểu cho quen tay. */
-export const MUSIC_PREFIXES = ['!p', '!play', '!nhac'];
+/**
+ * Tiền tố mặc định: `P!`.
+ *
+ * Trước đây là `!p` nhưng trong server còn bot nhạc khác cũng dùng `!p`, gõ vào là hai bot tranh
+ * nhau trả lời (bot kia đòi "phải ở cùng kênh thoại"). `P!` đặt dấu chấm than ở sau nên **không
+ * trùng bot nào**. Không phân biệt hoa thường: `P!`, `p!` đều được.
+ */
+export const MUSIC_PREFIXES = ['P!'];
 
 /** Chữ đầu tiên => việc cần làm. */
 const ACTION_WORDS = new Map([
@@ -53,6 +59,10 @@ function unquote(text) {
 /**
  * Đọc nội dung tin nhắn xem có phải lệnh nhạc không.
  *
+ * Quy ước khoảng trắng: tiền tố kết thúc bằng chữ (`!p`) thì bắt buộc có khoảng trắng phía sau
+ * (để `!playlist` không bị hiểu là `!play`); tiền tố kết thúc bằng dấu (`P!`) thì gõ dính liền
+ * cũng được — `P!chờ đợi` và `P! chờ đợi` như nhau.
+ *
  * @param {string} content nội dung tin nhắn
  * @param {{prefixes?: string[]}} [options]
  * @returns {null | {action: 'play'|'queue'|'skip'|'stop'|'leave'|'saved', link?: string|null,
@@ -68,7 +78,10 @@ export function parseMusicPrefixCommand(content, { prefixes = MUSIC_PREFIXES } =
     if (raw.length < prefix.length) continue;
     if (raw.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) continue;
     const after = raw.slice(prefix.length);
-    if (after && !/^\s/.test(after)) continue; // `!playlist` không được coi là `!play`
+    // Tiền tố tận cùng bằng chữ cái thì phải có khoảng trắng (`!playlist` ≠ `!play`);
+    // tiền tố tận cùng bằng dấu (`P!`) thì cho gõ dính liền.
+    const endsWithLetter = /[a-z0-9]$/i.test(prefix);
+    if (after && !/^\s/.test(after) && endsWithLetter) continue;
 
     const rest = after.trim();
     if (!rest) return { action: 'queue', link: null, savedId: null, prefix, rest: '' };
