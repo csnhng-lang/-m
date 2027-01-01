@@ -245,6 +245,9 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     // GIF dài bao nhiêu giây (bot gửi lại ảnh mới khi sắp hết) và bao nhiêu hình/giây
     musicBarGifSeconds: getInt(env, 'MUSIC_BAR_GIF_SECONDS', 10, { minimum: 4 }),
     musicBarGifFps: getInt(env, 'MUSIC_BAR_GIF_FPS', 8, { minimum: 5, maximum: 12 }),
+    // Nhịp (ms) tự kiểm tra "bài đã hết chưa" để sang bài kế — chốt chống đứng im hàng đợi
+    // khi Discord không phát sự kiện 'idle'.
+    musicAdvancePollMs: getInt(env, 'MUSIC_ADVANCE_POLL_MS', 1000, { minimum: 50 }),
     // Bài ngắn hơn mức này (phút) thì phát TRỰC TIẾP, không tải file. 0 = luôn tải file.
     musicStreamMaxMinutes: getInt(env, 'MUSIC_STREAM_MAX_MINUTES', 300, { minimum: 0 }),
     // Spotify không cho tải nhạc (DRM). Có 2 khoá này bot mới đọc được album/playlist Spotify.
@@ -294,6 +297,7 @@ export function redactConfig(config) {
     musicBarStyle: config.musicBarStyle,
     musicBarGifSeconds: config.musicBarGifSeconds,
     musicBarGifFps: config.musicBarGifFps,
+    musicAdvancePollMs: config.musicAdvancePollMs,
     musicStreamMaxMinutes: config.musicStreamMaxMinutes,
     spotifyClientId: config.spotifyClientId,
     spotifyClientSecret: config.spotifyClientSecret,

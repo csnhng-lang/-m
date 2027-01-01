@@ -285,6 +285,19 @@ export class MusicPlayer {
     return minutes * 60;
   }
 
+  /**
+   * Nhịp (mili giây) tự kiểm tra "bài đã hết chưa" để sang bài kế tiếp.
+   *
+   * Vì sao cần: Discord **có lúc không phát sự kiện `idle`** (luồng mạng đứt lặng lẽ, hoặc
+   * player đã idle trước khi kịp gắn handler) ⇒ hàng đợi đứng im, phải bấm Tạm dừng rồi Chạy tiếp
+   * mới sang bài mới (đúng lỗi sếp báo). Quét trạng thái trình phát mỗi giây là chốt chắc chắn.
+   */
+  get advancePollMs() {
+    const ms = Number(this.config.musicAdvancePollMs ?? 1000);
+    if (!Number.isFinite(ms) || ms <= 0) return 1000;
+    return Math.max(50, ms);
+  }
+
   async #lib() {
     if (this.#voiceLib) return this.#voiceLib;
     this.#voiceLib = await import('@discordjs/voice');
@@ -895,40 +908,52 @@ export class MusicPlayer {
     session.stopped = false;
 
     try {
-      while (session.tracks.length && !session.stopped) {
-        const track = session.tracks.shift();
-        session.current = track;
+      // Vòng ngoài: bài có thể được thêm ĐÚNG lúc hàng đợi vừa hết. Trước đây rơi vào khe này
+      // là bài bị mất (phiên bị xoá) ⇒ bot "không tự phát bài trong hàng chờ".
+      while (!session.stopped) {
+        while (session.tracks.length && !session.stopped) {
+          const track = session.tracks.shift();
+          session.current = track;
 
-        try {
-          await this.#playTrack(session, track);
-        } catch (error) {
-          this.logger?.warning?.(`Nhạc: bỏ qua bài ${track.url} — ${error?.message ?? error}`);
-          await this.#emit('error', {
-            guildId: session.guildId,
-            textChannelId: track.textChannelId,
-            track,
-            message: translateMusicError(error?.message ?? String(error)),
-          });
+          try {
+            await this.#playTrack(session, track);
+          } catch (error) {
+            this.logger?.warning?.(`Nhạc: bỏ qua bài ${track.url} — ${error?.message ?? error}`);
+            await this.#emit('error', {
+              guildId: session.guildId,
+              textChannelId: track.textChannelId,
+              track,
+              message: translateMusicError(error?.message ?? String(error)),
+            });
+            await this.#cleanupFiles(session, track);
+            session.current = null;
+            continue;
+          }
+
+          await this.#waitUntilFinished(session);
+          session.stream?.kill?.();
+          session.stream = null;
           await this.#cleanupFiles(session, track);
           session.current = null;
-          continue;
         }
 
-        await this.#waitUntilFinished(session);
-        session.stream?.kill?.();
-        session.stream = null;
-        await this.#cleanupFiles(session, track);
-        session.current = null;
-      }
+        if (session.stopped) break;
+        if (session.tracks.length) continue; // vừa có bài mới trong lúc chuyển bài
 
-      if (!session.stopped) {
         await this.#emit('queueEnd', {
           guildId: session.guildId,
           textChannelId: session.textChannelId,
         });
+
+        // Ai đó thêm bài ngay lúc bot vừa báo "hết hàng đợi" => phát luôn, đừng xoá phiên.
+        if (session.stopped) break;
+        if (session.tracks.length) continue;
+
+        await this.#releaseVoice(session);
+        // Chỉ xoá phiên khi chắc chắn không còn bài nào chờ.
+        if (!session.stopped && !session.tracks.length) this.#sessions.delete(session.guildId);
+        break;
       }
-      await this.#releaseVoice(session);
-      this.#sessions.delete(session.guildId);
     } finally {
       session.playing = false;
     }
@@ -1142,9 +1167,16 @@ export class MusicPlayer {
     session.stream = null;
 
     const connection = await this.#ensureVoice(session);
-    session.player ??= voice.createAudioPlayer({
-      behaviors: { noSubscriber: voice.NoSubscriberBehavior.Play },
-    });
+    if (!session.player) {
+      session.player = voice.createAudioPlayer({
+        behaviors: { noSubscriber: voice.NoSubscriberBehavior.Play },
+      });
+      // Nghe lỗi SUỐT VÒNG ĐỜI trình phát: giữa hai bài không có ai nghe, mà trình phát bắn
+      // 'error' lúc không có listener thì Node **ném văng cả tiến trình** (bot chết, hàng đợi im).
+      session.player.on?.('error', (error) => {
+        this.logger?.warning?.(`Nhạc: trình phát báo lỗi — ${error?.message ?? error}`);
+      });
+    }
 
     let resourceStream = null;
     let handle = null;
@@ -1206,21 +1238,59 @@ export class MusicPlayer {
     });
     connection.subscribe(session.player);
     session.player.play(resource);
-    if (session.paused) session.player.pause?.();
+    if (session.paused) {
+      session.player.pause?.();
+    } else if (session.player.state?.status === 'paused') {
+      // Discord có lúc để player ở trạng thái 'paused' (autopause/tạm dừng cũ) ⇒ bài phát mà
+      // không ra tiếng, phải bấm Tạm dừng → Chạy tiếp mới kêu. Gỡ ngay.
+      session.player.unpause?.();
+    }
     return connection;
   }
 
+  /**
+   * Chờ bài hiện tại kết thúc.
+   *
+   * Ba lớp, vì sự kiện `idle` của Discord **không đáng tin tuyệt đối**:
+   * 1. Kiểm tra ngay khi vào: player đã idle / đã phát hết số giây của bài chưa (kịp lúc thì
+   *    không cần chờ — trước đây gắn handler sau khi player đã idle là mất luôn sự kiện).
+   * 2. Nghe sự kiện `idle` / `error` như bình thường.
+   * 3. Quét trạng thái mỗi `advancePollMs`: có bài đang phát, không ai bấm tạm dừng, mà player
+   *    báo `idle` hoặc đã phát đủ số giây ⇒ coi như hết bài, sang bài kế. Nhờ lớp này bot **không
+   *    còn đứng im chờ sếp bấm Tạm dừng → Chạy tiếp** mới chịu phát bài tiếp theo.
+   */
   #waitUntilFinished(session) {
     const player = session.player;
     if (!player) return Promise.resolve();
 
+    const seqNow = session.playSeq;
+    /** Bài đã kết thúc chưa (theo trạng thái trình phát, không chỉ theo sự kiện). */
+    const ended = () => {
+      if (session.playSeq !== seqNow) return false; // vừa tua/phát lại => đang chạy bài mới
+      const status = player.state?.status;
+      if (status === 'idle') return true;
+      const duration = Number(session.current?.duration) || 0;
+      const playedMs = Number(player.state?.playbackDuration) || 0;
+      return duration > 0 && playedMs > 0 && playedMs >= duration * 1000 - 500;
+    };
+
+    if (ended()) return Promise.resolve();
+
+    const setIntervalFn = this.timers.setInterval ?? setInterval;
+    const clearIntervalFn = this.timers.clearInterval ?? clearInterval;
+
     return new Promise((resolve) => {
       let timer = null;
+      let poll = null;
       let seq = session.playSeq;
+      let finished = false;
       const done = () => {
-        player.off('idle', onIdle);
-        player.off('error', onError);
+        if (finished) return;
+        finished = true;
+        player.off?.('idle', onIdle);
+        player.off?.('error', onError);
         if (timer) this.timers.clearTimeout(timer);
+        if (poll) clearIntervalFn(poll);
         resolve();
       };
       // Vừa tua bài => trình phát phát lại từ vị trí mới; sự kiện 'idle' của bản cũ phải bỏ qua,
@@ -1236,10 +1306,59 @@ export class MusicPlayer {
         this.logger?.warning?.(`Nhạc: lỗi khi phát — ${error?.message ?? error}`);
         done();
       };
-      player.on('idle', onIdle);
-      player.on('error', onError);
+      player.on?.('idle', onIdle);
+      player.on?.('error', onError);
 
-      // Chốt an toàn: trình phát chết im lặng thì vẫn sang bài tiếp theo.
+      // Quét định kỳ: lưới an toàn khi Discord im lặng không phát sự kiện 'idle'.
+      let lastPlayedMs = -1;
+      let lastProgressAt = Date.now();
+      let nudged = false;
+      poll = setIntervalFn(() => {
+        if (session.playSeq !== seq) {
+          seq = session.playSeq;
+          lastPlayedMs = -1;
+          lastProgressAt = Date.now();
+          nudged = false;
+          return;
+        }
+        if (ended()) {
+          this.logger?.info?.('Nhạc: bài đã hết (không có sự kiện idle) — tự sang bài kế tiếp.');
+          done();
+          return;
+        }
+
+        // Bài "treo": không bấm tạm dừng, mà số giây đã phát KHÔNG nhích (luồng mạng chết lặng)
+        // ⇒ hết sức đẩy rồi mới bỏ, để hàng đợi không đứng im chờ người bấm nút.
+        const status = player.state?.status;
+        if (session.paused || status === 'paused') {
+          lastProgressAt = Date.now();
+          return;
+        }
+        const playedMs = Number(player.state?.playbackDuration) || 0;
+        if (playedMs !== lastPlayedMs) {
+          lastPlayedMs = playedMs;
+          lastProgressAt = Date.now();
+          nudged = false;
+          return;
+        }
+        const stalledMs = Date.now() - lastProgressAt;
+        if (!nudged && stalledMs > 25_000) {
+          nudged = true;
+          this.logger?.warning?.(
+            `Nhạc: bài "${session.current?.title ?? ''}" không nhích được 25 giây — thử đẩy lại.`,
+          );
+          player.unpause?.();
+        }
+        if (stalledMs > 60_000) {
+          this.logger?.warning?.(
+            `Nhạc: bài "${session.current?.title ?? ''}" treo quá 60 giây — bỏ để phát bài kế tiếp.`,
+          );
+          done();
+        }
+      }, this.advancePollMs);
+      poll?.unref?.();
+
+      // Chốt an toàn cuối: trình phát chết im lặng thì vẫn sang bài tiếp theo.
       // Độ dài để canh = giới hạn cấu hình, hoặc (khi KHÔNG giới hạn) chính độ dài bài + 5 phút.
       // Trước đây công thức cộng thẳng `maxSeconds` nên khi mở vô hạn (0) nó thành 5 phút và
       // cắt ngang mọi bài dài.

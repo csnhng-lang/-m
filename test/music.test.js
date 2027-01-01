@@ -595,6 +595,143 @@ describe('MusicPlayer — hàng đợi không được "dính" cờ tạm dừng
   });
 });
 
+describe('MusicPlayer — tự sang bài kế tiếp (không phải bấm Tạm dừng)', () => {
+  /**
+   * Trình phát giả "im lặng": KHÔNG bao giờ tự bắn sự kiện 'idle' — đúng như Discord lúc
+   * luồng mạng đứt lặng lẽ. Test tự đổi `state` để mô phỏng bài đã hết.
+   */
+  function silentPlayer({ pollMs = 10, duration = 60 } = {}) {
+    const played = [];
+    const lib = fakeVoiceLib();
+    lib.createAudioPlayer = () => {
+      const player = {
+        state: { status: 'playing', playbackDuration: 0 },
+        on() {},
+        off() {},
+        play(resource) {
+          played.push(resource);
+          this.state = { status: 'playing', playbackDuration: 0 };
+        },
+        stop() {
+          this.state.status = 'idle';
+        },
+        pause() {
+          this.state.status = 'paused';
+        },
+        unpause() {
+          this.state.status = 'playing';
+        },
+      };
+      lib.player = player;
+      return player;
+    };
+    const info = { id: '1', title: 'Bài test', duration, uploader: null, webpageUrl: 'x' };
+    const player = makePlayer({
+      config: { musicAdvancePollMs: pollMs },
+      voiceLib: lib,
+      media: {
+        fetchInfo: async () => info,
+        resolveStreamSource: async () => ({ streamUrl: 'https://cdn.tiktok.com/a.mp4', info }),
+        openOpusStreamFromUrl: async () => ({
+          stream: { fake: 'net-opus', destroy: () => {} },
+          kill: () => {},
+          fromNetwork: true,
+        }),
+      },
+    });
+    return { player, played, lib };
+  }
+
+  const enqueue = (player, url) =>
+    player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url,
+    });
+  const tick = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('Discord im lặng (không có sự kiện idle) nhưng player báo idle => vẫn sang bài kế', async () => {
+    const { player, played, lib } = silentPlayer();
+    await enqueue(player, 'https://tiktok.com/@a/video/1');
+    await enqueue(player, 'https://tiktok.com/@a/video/2');
+    await tick(80);
+    assert.equal(played.length, 1, 'bài 1 đang phát, bài 2 xếp hàng');
+
+    lib.player.state.status = 'idle'; // bài 1 hết, KHÔNG có sự kiện nào được bắn
+    await tick(150);
+    assert.equal(played.length, 2, 'bài 2 phải tự phát, không cần bấm Tạm dừng/Chạy tiếp');
+  });
+
+  it('player báo đã phát đủ số giây của bài => cũng tự sang bài kế', async () => {
+    const { player, played, lib } = silentPlayer({ duration: 60 });
+    await enqueue(player, 'https://tiktok.com/@a/video/1');
+    await enqueue(player, 'https://tiktok.com/@a/video/2');
+    await tick(80);
+
+    lib.player.state.playbackDuration = 61_000; // 61 giây ≥ 60 giây của bài
+    await tick(150);
+    assert.equal(played.length, 2);
+  });
+
+  it('bài được thêm ĐÚNG lúc bot vừa báo hết hàng đợi vẫn phát (không bị mất)', async () => {
+    const played = [];
+    const lib = fakeVoiceLib();
+    const playerState = { status: 'playing', playbackDuration: 0 };
+    lib.createAudioPlayer = () => ({
+      state: playerState,
+      on() {},
+      off() {},
+      play(resource) {
+        played.push(resource);
+        playerState.status = 'playing';
+        playerState.playbackDuration = 0;
+      },
+      stop() {},
+      pause() {},
+      unpause() {},
+    });
+    const info = { id: '1', title: 'Bài test', duration: 300, uploader: null, webpageUrl: 'x' };
+    const player = makePlayer({
+      config: { musicAdvancePollMs: 10 },
+      voiceLib: lib,
+      media: {
+        fetchInfo: async () => info,
+        resolveStreamSource: async () => ({ streamUrl: 'https://cdn.tiktok.com/a.mp4', info }),
+        openOpusStreamFromUrl: async () => ({
+          stream: { fake: 'net-opus', destroy: () => {} },
+          kill: () => {},
+          fromNetwork: true,
+        }),
+      },
+    });
+
+    // Thêm bài ngay trong lúc bot đang báo "hết hàng đợi" — khe thời gian từng làm mất bài.
+    let added = false;
+    player.notify = (type, payload) => {
+      if (type === 'queueEnd' && !added) {
+        added = true;
+        void player.enqueue({
+          guildId: GUILD,
+          guild: { voiceAdapterCreator: () => {} },
+          channelId: '999',
+          url: 'https://tiktok.com/@a/video/late',
+        });
+      }
+      void payload;
+    };
+
+    await enqueue(player, 'https://tiktok.com/@a/video/1');
+    await tick(80);
+    // bài 1 "hết" (đổi trạng thái trình phát, không bắn sự kiện nào)
+    playerState.status = 'idle';
+    await tick(400);
+
+    assert.equal(added, true, 'phải có lúc bot báo hết hàng đợi');
+    assert.equal(played.length, 2, 'bài thêm vào phút chót vẫn phải được phát');
+  });
+});
+
 describe('MusicPlayer — phát trực tiếp (không tải file)', () => {
   function streamingPlayer({ duration = 90, config = {}, calls = {}, streamThrows = false } = {}) {
     const voiceLib = fakeVoiceLib();

@@ -216,6 +216,7 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `MUSIC_BAR_STYLE` | `png` | Kiểu thanh tiến trình: `png` (ảnh tĩnh, mặc định) · `gif` (thanh động tự chạy trong máy người xem) · `text` (chỉ chữ, không gửi ảnh) |
 | `MUSIC_BAR_GIF_SECONDS` | `10` | Độ dài mỗi vòng GIF (giây) — chỉ dùng khi `MUSIC_BAR_STYLE=gif` |
 | `MUSIC_BAR_GIF_FPS` | `8` | Số hình/giây của thanh động (5–12) |
+| `MUSIC_ADVANCE_POLL_MS` | `1000` | Nhịp tự kiểm tra "bài đã hết chưa" để sang bài kế (chống đứng im hàng đợi) |
 | `MUSIC_AUTO_PAUSE_ALONE` | `true` | Chỉ còn mình bot trong kênh thoại thì **tự tạm dừng**, có người vào tự chạy tiếp (không thông báo). `false` = tắt |
 | `MUSIC_STREAM_MAX_MINUTES` | `300` | Bài **ngắn hơn** mức này thì **phát trực tiếp** (không tải file, có tiếng sau ~2–3 giây). Mặc định `300` = phát trực tiếp tới **5 giờ**; dài hơn thì tải file (link CDN của YouTube chỉ sống ~6 giờ nên stream quá lâu dễ đứt); `0` = luôn tải file |
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
@@ -317,6 +318,11 @@ Chọn `P!` vì server còn **bot nhạc khác cũng dùng `!p`** — trước �
   lại bài do bot tự dừng; ai bấm "Tạm dừng" bằng tay thì vẫn dừng. Tắt bằng `MUSIC_AUTO_PAUSE_ALONE=false`.
   Bot đếm người bằng **dữ liệu gốc của Discord** (không tin bộ nhớ đệm), **ân hạn 10 giây** đầu mỗi bài và
   **kiểm lại sau 1,5 giây** trước khi dừng — nên không còn cảnh "dừng oan" làm im tiếng cả hàng đợi.
+- **Tự sang bài kế tiếp trong hàng chờ**: bot không dựa mỗi vào sự kiện "hết bài" của Discord nữa.
+  Mỗi giây bot tự kiểm tra: trình phát báo rảnh, hoặc đã phát đủ số giây của bài ⇒ **phát bài tiếp**.
+  Bài treo (không nhích giây nào) thì sau 25 giây bot đẩy lại, quá 60 giây thì bỏ bài đó để hàng đợi
+  chạy — **không còn cảnh phải bấm Tạm dừng → Chạy tiếp mới chịu sang bài**. Bài thêm đúng lúc hàng
+  đợi vừa hết cũng không bị mất.
 - **Không bao giờ "im tiếng dây chuyền"**: sang bài mới bot luôn **xoá cờ tạm dừng của bài trước**
   (lỗi cũ: gõ `P!` bài 1 rồi bài 2, cả hai bài cùng im). Thêm lưới an toàn: có bài, không ai bấm tạm dừng
   mà vị trí **không nhích quá 8 giây** thì bot tự chạy tiếp; kẹt quá **45 giây** thì bỏ bài đó để hàng đợi
