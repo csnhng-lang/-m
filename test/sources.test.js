@@ -1,6 +1,6 @@
 /**
  * Test phần "nhiều nguồn nhạc": nhận link SoundCloud / Spotify / Bandcamp / file nhạc,
- * chặn YouTube, đọc tên bài Spotify, tìm bản trên SoundCloud, mở playlist.
+ * nhận YouTube, đọc tên bài Spotify, tìm bản trên SoundCloud, mở playlist, tìm theo tên bài.
  */
 
 import assert from 'node:assert/strict';
@@ -18,17 +18,18 @@ import {
   probeDurationSeconds,
   searchSoundCloud,
   searchSoundCloudCandidates,
+  searchYouTube,
   spotifyTrackName,
   spotifyTracks,
 } from '../src/media.js';
 import { normalizeTrackName, parseMusicUrl, rankSoundCloudCandidates } from '../src/music.js';
 
-describe('parseMusicUrl — nhận nhiều nguồn, chặn YouTube', () => {
-  it('TikTok vẫn như cũ', () => {
+describe('parseMusicUrl — nhận mọi nguồn (kể cả YouTube)', () => {
+  it('TikTok vẫn như cũ (phát trực tiếp)', () => {
     const parsed = parseMusicUrl('https://www.tiktok.com/@a/video/1');
     assert.equal(parsed.ok, true);
     assert.equal(parsed.source, 'tiktok');
-    assert.equal(parsed.kind, 'page');
+    assert.equal(parsed.kind, 'stream');
   });
 
   it('SoundCloud: bài lẻ, link rút gọn, set', () => {
@@ -63,22 +64,39 @@ describe('parseMusicUrl — nhận nhiều nguồn, chặn YouTube', () => {
     }
   });
 
-  it('YouTube bị chặn (theo yêu cầu)', () => {
+  it('YouTube được bật: youtube.com, youtu.be, music.youtube.com đều nhận', () => {
     for (const link of [
       'https://www.youtube.com/watch?v=abc',
       'https://youtu.be/abc',
       'https://music.youtube.com/watch?v=abc',
+      'https://www.youtube.com/playlist?list=PL123',
     ]) {
       const parsed = parseMusicUrl(link);
-      assert.equal(parsed.ok, false);
-      assert.match(parsed.reason, /không phát nhạc từ YouTube/i);
+      assert.equal(parsed.ok, true, link);
+      assert.equal(parsed.source, 'youtube', link);
     }
+    // Video YouTube phát trực tiếp từ CDN (không tải cả file).
+    assert.equal(parseMusicUrl('https://youtu.be/abc').kind, 'stream');
   });
 
-  it('trang lạ thì báo chưa hỗ trợ', () => {
+  it('trang lạ thì vẫn đưa cho yt-dlp thử (không từ chối)', () => {
     const parsed = parseMusicUrl('https://example.com/bai-viet');
-    assert.equal(parsed.ok, false);
-    assert.match(parsed.reason, /chưa được hỗ trợ/i);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.source, 'other');
+  });
+
+  it('gõ TÊN BÀI (không phải link) thì nhận để tự tìm', () => {
+    const parsed = parseMusicUrl('Chờ Đợi Có Đáng Sợ');
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.kind, 'search');
+    assert.equal(parsed.source, 'search');
+    assert.equal(parsed.query, 'Chờ Đợi Có Đáng Sợ');
+    assert.equal(parsed.url, null);
+  });
+
+  it('chuỗi rỗng thì vẫn từ chối', () => {
+    assert.equal(parseMusicUrl('').ok, false);
+    assert.equal(parseMusicUrl('   ').ok, false);
   });
 });
 
@@ -111,7 +129,6 @@ describe('searchSoundCloud — tìm bản thay thế cho Spotify', () => {
     const found = await searchSoundCloud('yt-dlp', 'Chờ Đợi Có Đáng Sợ', {
       runner: async (command, args) => {
         assert.ok(args.some((arg) => String(arg).startsWith('scsearch1:')), 'phải tìm trên SoundCloud');
-        assert.ok(!args.join(' ').includes('ytsearch'), 'KHÔNG được tìm trên YouTube');
         return { code: 0, stdout: 'https://soundcloud.com/a/b\tChờ Đợi Có Đáng Sợ\n', stderr: '' };
       },
     });
@@ -405,5 +422,38 @@ describe('spotifyTracks — nhiều bài từ Spotify', () => {
     assert.equal(tracks[0].duration, 200);
     assert.equal(tracks[0].thumbnail, 'https://i/x.jpg');
     assert.ok(calls.some((url) => url.includes('/albums/1abcDEF2345/tracks')));
+  });
+});
+
+describe('searchYouTube — tìm bài trên YouTube khi gõ tên', () => {
+  it('dùng ytsearch và trả link + tên + thời lượng', async () => {
+    let sawArgs = null;
+    const found = await searchYouTube('yt-dlp', 'Chờ Đợi Có Đáng Sợ', {
+      limit: 2,
+      runner: async (command, args) => {
+        sawArgs = args;
+        return {
+          code: 0,
+          stdout:
+            'https://www.youtube.com/watch?v=aaa\tChờ Đợi Có Đáng Sợ\t210\n' +
+            'https://www.youtube.com/watch?v=bbb\tBản khác\t180\n',
+          stderr: '',
+        };
+      },
+    });
+    assert.ok(sawArgs.includes('ytsearch2:Chờ Đợi Có Đáng Sợ'), 'phải tìm trên YouTube');
+    assert.ok(sawArgs.includes('--flat-playlist'), 'thiếu cờ này yt-dlp trả DRM');
+    assert.equal(found.length, 2);
+    assert.equal(found[0].url, 'https://www.youtube.com/watch?v=aaa');
+    assert.equal(found[0].title, 'Chờ Đợi Có Đáng Sợ');
+    assert.equal(found[0].duration, 210);
+  });
+
+  it('tên rỗng hoặc yt-dlp lỗi thì trả [] (không làm sập lệnh)', async () => {
+    assert.deepEqual(await searchYouTube('yt-dlp', '  ', { runner: async () => ({ code: 0, stdout: '' }) }), []);
+    assert.deepEqual(
+      await searchYouTube('yt-dlp', 'abc', { runner: async () => ({ code: 1, stdout: '', stderr: 'boom' }) }),
+      [],
+    );
   });
 });

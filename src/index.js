@@ -237,7 +237,7 @@ export class AccountBot {
       dir: config.musicLibraryDir,
       maxItems: config.musicLibraryMax,
     });
-    // Phát nhạc TikTok trong kênh thoại
+    // Phát nhạc trong kênh thoại (YouTube, TikTok, SoundCloud, Spotify…)
     this.music = new MusicPlayer({
       client: this.client,
       logger: this.logger,

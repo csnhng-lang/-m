@@ -250,6 +250,8 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 ```
 /nhac link:https://www.tiktok.com/@user/video/7234567890123456789
 /nhac link:https://soundcloud.com/artist/track
+/nhac link:https://www.youtube.com/watch?v=dQw4w9WgXcQ
+/nhac link:Chờ Đợi Có Đáng Sợ        (gõ tên bài, không cần link)
 /nhac link:https://open.spotify.com/track/xxxx
 /nhac file:<tải file mp3 từ máy lên>
 ```
@@ -258,19 +260,21 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 
 | Nguồn | Cách hoạt động |
 |---|---|
+| **YouTube** (`youtube.com`, `youtu.be`, `music.youtube.com`, playlist) | phát **trực tiếp** từ CDN như TikTok, có tiếng sau ~2–3 giây; playlist thì xếp từng bài (tối đa 25) |
 | TikTok | phát trực tiếp, có tiếng sau ~2–3 giây |
 | SoundCloud (bài lẻ, set/playlist) | tải rồi phát; link `sets/` được xếp **tối đa 25 bài** một lần |
-| Spotify (bài, album) | Spotify dùng **DRM** nên không lấy được file — bot đọc **tên bài** rồi tìm bản tương ứng trên **SoundCloud** (không dùng YouTube). Bản tìm được mà là **DRM protected**/preview thì bot **tự thử bản kế tiếp** |
+| Spotify (bài, album, playlist) | Spotify dùng **DRM** nên không lấy được file — bot đọc **tên bài** rồi tìm bản tương ứng trên **SoundCloud**. Bản tìm được mà là **DRM protected**/preview thì bot **tự thử bản kế tiếp** |
 | Bandcamp · Mixcloud · Audiomack | tải rồi phát |
 | Deezer (bài, album) | cũng là **DRM** như Spotify — bot đọc tên bài + ca sĩ qua API công khai của Deezer rồi tìm bản trên **SoundCloud** |
 | File nhạc | đính kèm vào lệnh (`file:`) hoặc dán link `.mp3/.m4a/.aac/.ogg/.opus/.wav/.flac` — tối đa **25 MB** |
-| **YouTube** | **KHÔNG phát** (bot báo "không phát nhạc từ YouTube") |
+| Trang khác (Facebook, Vimeo, SoundCloud khác…) | đưa thẳng cho **yt-dlp** thử — hỗ trợ hơn 1.800 trang |
+| **Gõ tên bài** (không cần link) | bot tìm **SoundCloud** trước, không có thì tìm **YouTube**, rồi phát bản khớp nhất |
 
 - Link dán từ điện thoại (`vm.tiktok.com/...`, `vt.tiktok.com/...`, `on.soundcloud.com/...`) cũng được — bot tự theo dõi chuyển hướng.
 - Bot phát **trong kênh thoại đang treo 24/7**; nếu chưa bật treo thì phát trong kênh thoại của người gõ lệnh
   và tự rời đi khi hết nhạc.
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
-- **Thanh tiến trình chạy theo đúng bài hát**: bot vẽ thanh thành **ảnh PNG** rộng 640 điểm ảnh rồi
+- **Thanh tiến trình chạy theo đúng bài hát**: bot vẽ thanh thành **ảnh PNG** rộng 900 điểm ảnh rồi
   cập nhật mỗi **5 giây** (`MUSIC_NOWPLAYING_REFRESH`) — thanh nhích rất mịn như thanh phát của trình
   video thật, kèm mốc `0:42 ⎯ 2:39:42`. Vị trí lấy từ `playbackDuration` (số giây **âm thanh đã phát
   thật** do thư viện voice đếm), không phải đồng hồ treo tường, nên không bị chạy nhanh hơn bài.
@@ -282,7 +286,7 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
   không nút; nếu thiếu quyền gửi khung (`Embed Links`) thì gửi **chữ trơn** — kiểu gì cũng thấy bài đang phát.
 - Thẻ "đang phát" **tự xoá** khi bài kết thúc / bị Dừng; phát bài mới thì thẻ cũ cũng bị xoá (tắt bằng `MUSIC_CARD_AUTO_DELETE=false`).
 - Video bị giới hạn **2 giờ** (`MUSIC_MAX_MINUTES=120`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
-- **Phát trực tiếp, không tải file**: bot lấy link nhạc rồi phát thẳng từ CDN của TikTok — bấm lệnh là
+- **Phát trực tiếp, không tải file**: bot lấy link nhạc rồi phát thẳng từ CDN của nguồn (YouTube, TikTok) — bấm lệnh là
   **có tiếng sau ~2–3 giây**, không chờ tải về đĩa, không chờ chuyển mã cả bài. Đo thật: bài 24 giây
   trước đây **4,5 giây** mới có tiếng, nay **2,7 giây**; bài dài (58 phút) trước phải tải cả file, nay
   vẫn ~2,7 giây. Mặc định áp dụng cho **mọi bài** (`MUSIC_STREAM_MAX_MINUTES=120`).

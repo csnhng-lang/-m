@@ -151,11 +151,11 @@ export function commandData() {
   const nhac = guildOnly(
     new SlashCommandBuilder()
       .setName('nhac')
-      .setDescription('Phát nhạc: TikTok, SoundCloud, Spotify, Bandcamp… hoặc file nhạc (không nhận YouTube)')
+      .setDescription('Phát nhạc: YouTube, TikTok, SoundCloud, Spotify, Deezer, Bandcamp… hoặc gõ tên bài cần tìm')
       .addStringOption((option) =>
         option
           .setName('link')
-          .setDescription('Link TikTok / SoundCloud / Spotify / Bandcamp / Mixcloud / file .mp3…')
+          .setDescription('Dán link (YouTube, TikTok, SoundCloud, Spotify, Deezer, file .mp3…) hoặc gõ tên bài')
           .setMaxLength(500),
       )
       .addAttachmentOption((option) =>
@@ -182,11 +182,11 @@ export function commandData() {
   const luunhac = guildOnly(
     new SlashCommandBuilder()
       .setName('luunhac')
-      .setDescription('Lưu nhạc TikTok vào kho để phát lại nhanh (không cần tải lại)')
+      .setDescription('Lưu một bài vào kho để phát lại nhanh (không cần mạng, không cần tải lại)')
       .addStringOption((option) =>
         option
           .setName('link')
-          .setDescription('Link TikTok cần lưu vào kho')
+          .setDescription('Link bài cần lưu (YouTube, TikTok, SoundCloud, Bandcamp… hoặc file .mp3)')
           .setMaxLength(500),
       )
       .addStringOption((option) =>
@@ -764,7 +764,7 @@ async function replyMusic(interaction, embed) {
   await interaction.editReply({ embeds: [embed] });
 }
 
-/** `/nhac` — phát nhạc TikTok trong kênh thoại (có hàng đợi). */
+/** `/nhac` — phát nhạc trong kênh thoại (link hoặc tên bài, có hàng đợi). */
 export async function handleMusicCommand(interaction, ctx) {
   const link = interaction.options.getString('link');
   const file = interaction.options.getAttachment?.('file') ?? null;
@@ -949,7 +949,8 @@ export async function handleMusicCommand(interaction, ctx) {
   }
 
   try {
-    // Link có thể là playlist (SoundCloud set) / Spotify / link file → tách thành nhiều bài.
+    // Link có thể là playlist (SoundCloud set, playlist YouTube) / Spotify / link file → tách nhiều bài.
+    // Gõ tên bài (kind:'search') thì tự tìm trên SoundCloud → YouTube.
     const inputs = await music.resolveInputs(parsed);
     let position = 0;
     let firstTrack = null;
@@ -981,13 +982,16 @@ export async function handleMusicCommand(interaction, ctx) {
       return;
     }
 
-    const sourceLabel =
-      parsed.source === 'spotify' ? ` (bản trên SoundCloud: **${firstTrack?.title ?? 'đang tìm'}**)` : '';
+    const sourceLabel = ['spotify', 'deezer'].includes(parsed.source)
+      ? ` (bản trên SoundCloud: **${firstTrack?.title ?? 'đang tìm'}**)`
+      : parsed.kind === 'search'
+        ? ` (**${firstTrack?.title ?? parsed.query}**)`
+        : '';
     await replyMusic(
       interaction,
       buildSuccessEmbed(
         `Đã thêm bài vào hàng đợi (vị trí ${position})${sourceLabel}.\nĐang lấy nhạc — bot sẽ phát trong <#${channelId}> ngay khi xong, kèm thẻ có nút Tạm dừng / Tua / Bỏ bài.`,
-        { title: '🎵 Đã nhận link' },
+        { title: parsed.kind === 'search' ? '🔎 Đã tìm thấy bài' : '🎵 Đã nhận link' },
       ),
     );
     // Ghi nhớ tin nhắn này: khi có tiếng, bot sửa chính nó thành thẻ điều khiển
@@ -1149,7 +1153,7 @@ export async function handleMusicButton(interaction, ctx) {
 
 function buildLibraryText(items) {
   if (!items.length) {
-    return 'Kho nhạc đang trống. Dùng `/luunhac link:<link TikTok>` để lưu bài đầu tiên.';
+    return 'Kho nhạc đang trống. Dùng `/luunhac link:<link bài>` để lưu bài đầu tiên.';
   }
   const lines = [`Đã lưu ${items.length} bài (mới nhất trước):`];
   items.forEach((item) => {

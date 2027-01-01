@@ -303,6 +303,7 @@ export async function openOpusStreamFromUrl(
   {
     startSeconds = 0,
     bitrate = '96k',
+    // TikTok cần Referer của nó để cho tải; CDN khác (YouTube…) thì truyền null = không gửi.
     referer = 'https://www.tiktok.com/',
     userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
     fetchImpl = null,
@@ -314,11 +315,10 @@ export async function openOpusStreamFromUrl(
   const doFetch = fetchImpl ?? globalThis.fetch;
   if (!doFetch) throw new Error('Môi trường Node này không có fetch để phát trực tiếp.');
 
-  const response = await doFetch(url, {
-    headers: { Referer: referer, 'User-Agent': userAgent },
-    redirect: 'follow',
-  });
-  if (!response.ok) throw new Error(`TikTok CDN trả về HTTP ${response.status}.`);
+  const headers = { 'User-Agent': userAgent };
+  if (referer) headers.Referer = referer;
+  const response = await doFetch(url, { headers, redirect: 'follow' });
+  if (!response.ok) throw new Error(`Nguồn nhạc trả về HTTP ${response.status}.`);
 
   const body = (fromWeb ?? ReadableClass.fromWeb)(response.body);
   const seek = Math.max(0, Number(startSeconds) || 0);
@@ -469,7 +469,7 @@ export function describeYtDlpError(result) {
   if (result.timedOut) return 'Lấy nhạc quá lâu (quá thời gian chờ) — thử lại sau.';
   if (text.includes('ip address is blocked')) return 'TikTok đang chặn IP máy chủ bot — thử lại sau hoặc dùng link khác.';
   if (text.includes('private')) return 'Video này ở chế độ riêng tư nên không lấy được.';
-  if (text.includes('unsupported url')) return 'Link này không được hỗ trợ (chỉ nhận link TikTok).';
+  if (text.includes('unsupported url')) return 'Link này không được hỗ trợ — thử link khác hoặc gõ tên bài.';
   if (text.includes('video unavailable') || text.includes('not available')) {
     return 'Video không còn hoặc bị chặn theo khu vực.';
   }
@@ -756,6 +756,38 @@ export async function searchSoundCloudCandidates(
         title: (title ?? '').trim() || null,
         duration: Number(duration) || 0,
       };
+    });
+}
+
+/**
+ * Tìm bài trên YouTube (dùng khi không có link và SoundCloud không có kết quả).
+ * @returns {Promise<Array<{url: string, title: string|null, duration: number}>>}
+ */
+export async function searchYouTube(ytdlp, query, { limit = 3, runner = runProcess, timeoutMs = 60000 } = {}) {
+  const count = Math.max(1, Math.min(10, Number(limit) || 3));
+  const text = String(query ?? '').trim().slice(0, 200);
+  if (!text) return [];
+  const result = await runner(
+    ytdlp,
+    [
+      '--no-warnings',
+      '--no-playlist',
+      '--flat-playlist',
+      '--skip-download',
+      '--print',
+      '%(webpage_url)s\t%(title)s\t%(duration)s',
+      `ytsearch${count}:${text}`,
+    ],
+    { timeoutMs },
+  );
+  if (result.code !== 0) return [];
+  return String(result.stdout ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^https?:\/\//i.test(line))
+    .map((line) => {
+      const [url, title, duration] = line.split('\t');
+      return { url: url.trim(), title: (title ?? '').trim() || null, duration: Number(duration) || 0 };
     });
 }
 

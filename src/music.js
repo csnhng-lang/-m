@@ -55,17 +55,20 @@ export const MUSIC_SOURCES = {
   audiomack: ['audiomack.com', 'www.audiomack.com'],
   spotify: ['open.spotify.com', 'play.spotify.com', 'spotify.link'],
   deezer: ['deezer.com', 'www.deezer.com', 'link.deezer.com'],
+  // YouTube bật lại theo yêu cầu: phát trực tiếp như TikTok (có sẵn đường lui là tải file).
+  youtube: ['youtube.com', 'youtu.be', 'youtube-nocookie.com'],
 };
 
-/** Trang KHÔNG phát (YouTube theo yêu cầu của chủ bot). */
-export const BLOCKED_HOSTS = [
-  'youtube.com',
-  'www.youtube.com',
-  'm.youtube.com',
-  'music.youtube.com',
-  'youtu.be',
-  'youtube-nocookie.com',
-];
+/** Nguồn phát **trực tiếp** được (không cần tải cả file về đĩa). */
+export const STREAMING_SOURCES = new Set(['tiktok', 'youtube']);
+
+/**
+ * Trang KHÔNG phát.
+ *
+ * Trước đây YouTube nằm ở đây (theo yêu cầu cũ). Giờ chủ bot muốn **toàn diện** nên danh sách
+ * này để trống: bot nhận mọi link http(s) mà yt-dlp đọc được (1.800+ trang), trừ mạng nội bộ.
+ */
+export const BLOCKED_HOSTS = [];
 
 const FILE_EXTENSIONS = ['mp3', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'flac', 'webm'];
 
@@ -83,14 +86,22 @@ function detectSource(host) {
 /**
  * Kiểm tra link người dùng dán.
  *
- * Nhận: TikTok, SoundCloud, Bandcamp, Mixcloud, Audiomack, Spotify (chỉ lấy tên bài),
- * và link file nhạc trực tiếp (.mp3/.m4a/.wav/.ogg/.flac…). YouTube bị chặn.
+ * Nhận: YouTube (kể cả youtu.be / music.youtube.com), TikTok, SoundCloud, Spotify, Deezer,
+ * Bandcamp, Mixcloud, Audiomack, link file nhạc trực tiếp (.mp3/.m4a/.wav/.ogg/.flac…),
+ * trang lạ (để yt-dlp thử) và **tên bài** (không phải link) để tự tìm giúp.
  *
- * @returns {{ok: true, url: string, source: string, kind: 'page'|'file'} | {ok: false, reason: string}}
+ * @returns {{ok: true, url: string|null, source: string, kind: 'page'|'file'|'stream'|'search'}
+ *   | {ok: false, reason: string}}
  */
 export function parseMusicUrl(input) {
   const raw = String(input ?? '').trim();
-  if (!raw) return { ok: false, reason: 'Sếp chưa dán link.' };
+  if (!raw) return { ok: false, reason: 'Sếp chưa dán link hoặc tên bài.' };
+
+  // Không phải link => coi là TÊN BÀI cần tìm (SoundCloud trước, không có thì YouTube).
+  const looksLikeUrl = /^https?:\/\//i.test(raw) || /^[\w-]+(\.[\w-]+)+(\/|$)/.test(raw);
+  if (!looksLikeUrl) {
+    return { ok: true, url: null, query: raw.slice(0, 200), source: 'search', kind: 'search' };
+  }
 
   let url;
   try {
@@ -106,8 +117,8 @@ export function parseMusicUrl(input) {
   if (isPrivateHost(host)) {
     return { ok: false, reason: 'Không nhận link trỏ vào mạng nội bộ (localhost, 192.168…).' };
   }
-  if (hostMatches(host, BLOCKED_HOSTS)) {
-    return { ok: false, reason: 'Bot không phát nhạc từ YouTube — sếp dùng link TikTok, SoundCloud, Spotify hoặc file nhạc.' };
+  if (BLOCKED_HOSTS.length && hostMatches(host, BLOCKED_HOSTS)) {
+    return { ok: false, reason: 'Trang này đang bị chặn theo cấu hình của bot.' };
   }
 
   const clean = url.toString().replace(/^http:/, 'https:');
@@ -117,14 +128,10 @@ export function parseMusicUrl(input) {
 
   const source = detectSource(host);
   if (!source) {
-    return {
-      ok: false,
-      reason:
-        'Link này chưa được hỗ trợ. Bot nhận: TikTok, SoundCloud, Bandcamp, Mixcloud, Audiomack, Spotify, ' +
-        'hoặc link/file nhạc trực tiếp (.mp3, .m4a, .wav, .ogg, .flac).',
-    };
+    // Trang lạ: vẫn đưa cho yt-dlp thử (hỗ trợ 1.800+ trang).
+    return { ok: true, url: clean, source: 'other', kind: 'page' };
   }
-  return { ok: true, url: clean, source, kind: 'page' };
+  return { ok: true, url: clean, source, kind: STREAMING_SOURCES.has(source) ? 'stream' : 'page' };
 }
 
 /** "3 phút 12 giây" — để hiện trong thông báo. */
@@ -380,6 +387,30 @@ export class MusicPlayer {
     if (!parsed?.ok) throw new Error(parsed?.reason ?? 'Link không hợp lệ.');
     const { ytdlp, ffmpeg } = await this.#ensureTools();
 
+    // Người dùng gõ TÊN BÀI (không phải link): tìm trên SoundCloud, không có thì tìm YouTube.
+    if (parsed.kind === 'search') {
+      const query = String(parsed.query ?? '').trim();
+      if (!query) throw new Error('Sếp chưa nhập tên bài.');
+
+      const scResult = await this.#findOnSoundCloud(query, { ytdlp });
+      if (scResult.hit) {
+        this.logger?.info?.(`Nhạc: tìm "${query}" → SoundCloud: ${scResult.hit.candidate.url}`);
+        return [
+          {
+            url: scResult.hit.candidate.url,
+            source: 'soundcloud',
+            title: scResult.hit.info?.title ?? scResult.hit.candidate.title ?? query,
+          },
+        ];
+      }
+
+      const found = await this.media.searchYouTube(ytdlp, query, { limit: 3 });
+      const first = found[0] ?? null;
+      if (!first) throw new Error(`Không tìm thấy bài nào khớp "${query}".`);
+      this.logger?.info?.(`Nhạc: tìm "${query}" → YouTube: ${first.url}`);
+      return [{ url: first.url, source: 'youtube', title: first.title ?? query, kind: 'stream' }];
+    }
+
     if (parsed.kind === 'file') {
       const downloaded = await this.media.downloadDirectFile(parsed.url, { outDir: this.musicDir });
       const duration = await this.media.probeDurationSeconds(ffmpeg, downloaded.path).catch(() => 0);
@@ -450,15 +481,19 @@ export class MusicPlayer {
       return inputs;
     }
 
-    if (parsed.source === 'soundcloud' || parsed.source === 'bandcamp') {
-      const urls = await this.media.expandPlaylistUrls(ytdlp, parsed.url, { limit });
-      if (urls.length > 1) {
-        this.logger?.info?.(`Nhạc: link danh sách → xếp ${urls.length} bài.`);
-        return urls.map((url) => ({ url, source: parsed.source }));
+    // Link danh sách (SoundCloud set, album Bandcamp, playlist YouTube…): xếp từng bài.
+    if (['soundcloud', 'bandcamp', 'youtube', 'mixcloud', 'other'].includes(parsed.source)) {
+      const looksLikeList = /\/(sets|album|playlist)\b|list=|[?&]list=/i.test(parsed.url);
+      if (looksLikeList) {
+        const urls = await this.media.expandPlaylistUrls(ytdlp, parsed.url, { limit });
+        if (urls.length > 1) {
+          this.logger?.info?.(`Nhạc: link danh sách → xếp ${urls.length} bài.`);
+          return urls.map((url) => ({ url, source: parsed.source }));
+        }
       }
     }
 
-    return [{ url: parsed.url, source: parsed.source }];
+    return [{ url: parsed.url, source: parsed.source, kind: parsed.kind }];
   }
 
   /**
@@ -534,7 +569,7 @@ export class MusicPlayer {
   }
 
   /**
-   * Tải một link TikTok và lưu vào kho nhạc (để phát lại nhanh, không cần mạng).
+   * Tải một link bài (YouTube, TikTok, SoundCloud…) và lưu vào kho nhạc (phát lại nhanh, không cần mạng).
    * @returns {Promise<object>} bản ghi bài đã lưu
    */
   async saveToLibrary({ url, savedBy = null }) {
@@ -874,10 +909,10 @@ export class MusicPlayer {
     this.#ffmpeg ??= await this.media.ensureFfmpeg({});
 
     const startedAt = Date.now();
-    // Dò TikTok 1 lần lấy CẢ thông tin bài + link CDN (thay vì 2 lần: info rồi link => chậm gấp đôi).
+    // Dò 1 lần lấy CẢ thông tin bài + link CDN (thay vì 2 lần: info rồi link => chậm gấp đôi).
     const canStream =
       this.streamMaxSeconds > 0 &&
-      (track.source ?? 'tiktok') === 'tiktok' &&
+      STREAMING_SOURCES.has(track.source ?? 'tiktok') &&
       typeof this.media.resolveStreamSource === 'function' &&
       typeof this.media.openOpusStreamFromUrl === 'function';
 
@@ -892,7 +927,7 @@ export class MusicPlayer {
         // Dò lâu bất thường (mạng chậm / TikTok bắt xác minh) — ghi lại để khỏi tưởng bot treo.
         if (lookupMs >= 5000) {
           this.logger?.warning?.(
-            `Nhạc: dò link nhạc hơi lâu (${(lookupMs / 1000).toFixed(1)}s) — mạng chậm hoặc TikTok đang bắt xác minh.`,
+            `Nhạc: dò link nhạc hơi lâu (${(lookupMs / 1000).toFixed(1)}s) — mạng chậm hoặc nguồn đang bắt xác minh.`,
           );
         }
       } catch (error) {
@@ -1025,10 +1060,18 @@ export class MusicPlayer {
         this.#ffmpeg = null;
       }
       if (this.#ffmpeg) {
-        handle = await this.media.openOpusStreamFromUrl(this.#ffmpeg, streamUrl, { startSeconds });
+        handle = await this.media.openOpusStreamFromUrl(this.#ffmpeg, streamUrl, {
+          startSeconds,
+          // TikTok chỉ cho tải khi có Referer của nó; CDN của YouTube thì ngược lại — không gửi.
+          referer: (track.source ?? 'tiktok') === 'tiktok' ? 'https://www.tiktok.com/' : null,
+        });
         resourceStream = handle?.stream ?? null;
       }
-      if (!resourceStream) throw new Error('Không mở được luồng phát trực tiếp từ TikTok.');
+      if (!resourceStream) {
+        throw new Error(
+          `Không mở được luồng phát trực tiếp từ ${track.source === 'youtube' ? 'YouTube' : 'TikTok'} — thử lại hoặc dùng link khác.`,
+        );
+      }
     }
 
     // 2) Phát từ file đã tải (hoặc bài trong kho)

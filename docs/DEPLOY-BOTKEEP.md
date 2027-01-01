@@ -352,9 +352,12 @@ nếu có người cố tình kéo ra, bot sẽ vào lại ngay, có thể lặp
 
 ### Phát nhạc trong kênh thoại (`/nhac`)
 
-Bot nhận link **TikTok, SoundCloud (kể cả set/playlist), Bandcamp, Mixcloud, Audiomack, Spotify**
-và **file nhạc** (đính kèm `file:` hoặc link `.mp3/.m4a/.wav/.ogg/.flac`, tối đa 25 MB).
-**YouTube bị chặn.**
+Bot nhận link **YouTube** (`youtube.com`, `youtu.be`, `music.youtube.com`, playlist), **TikTok**,
+**SoundCloud** (kể cả set/playlist), **Spotify**, **Deezer**, **Bandcamp**, **Mixcloud**, **Audiomack**,
+**trang lạ** (yt-dlp thử) và **file nhạc** (đính kèm `file:` hoặc link `.mp3/.m4a/.wav/.ogg/.flac`, tối đa 25 MB).
+Không cần link: **gõ thẳng tên bài** vào ô `link` — bot tìm SoundCloud trước, không có thì tìm YouTube.
+
+YouTube và TikTok phát **trực tiếp** từ CDN (không tải cả file), có tiếng sau ~2–3 giây.
 
 Spotify dùng DRM nên không bot nào lấy được file: bot đọc tên bài qua oEmbed công khai rồi tìm bản
 tương ứng trên **SoundCloud**. Log ghi: `Nhạc: link Spotify "<tên bài>" → phát bản SoundCloud: <url>`.
@@ -362,13 +365,15 @@ Không tìm thấy thì bot báo rõ để sếp dán link SoundCloud trực ti�
 
 | Việc | Lệnh (gõ trong Discord) |
 |---|---|
+| Phát một video YouTube | `/nhac link:https://www.youtube.com/watch?v=...` |
+| Phát nhạc theo tên bài | `/nhac link:Chờ Đợi Có Đáng Sợ` |
 | Phát một video TikTok | `/nhac link:https://www.tiktok.com/@user/video/123...` |
 | Xem đang phát + hàng đợi | `/nhac` |
 | Bỏ bài đang phát | `/nhac bo:true` |
 | Dừng và xoá hàng đợi | `/nhac dung:true` |
 | Dừng và rời kênh | `/nhac roi:true` |
 | Dừng nhanh | Bấm nút **⏹ Dừng** ngay dưới thông báo *🎵 Đang phát* (cạnh nút **⏭ Bỏ bài**) |
-| Lưu bài vào kho | `/luunhac link:<link TikTok>` |
+| Lưu bài vào kho | `/luunhac link:<link bài>` |
 | Xem kho / xoá | `/luunhac` · `/luunhac xoa:<mã>` |
 | Phát lại bài đã lưu | `/nhac luu:<mã>` |
 

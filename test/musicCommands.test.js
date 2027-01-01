@@ -218,7 +218,7 @@ describe('/nhac — neo thẻ điều khiển vào tin nhắn lệnh', () => {
     const { ctx } = fakeCtx({
       overrides: { musicCardAnchors: { remember: (guildId, interaction) => remembered.push({ guildId, interaction }) } },
     });
-    const interaction = fakeInteraction({ options: { link: 'https://youtube.com/watch?v=abc' } });
+    const interaction = fakeInteraction({ options: { link: 'http://localhost/nhac.mp3' } });
 
     await handleMusicCommand(interaction, ctx);
 
@@ -257,12 +257,19 @@ describe('/luunhac', () => {
     assert.match(text, /2\.0 MB/);
   });
 
-  it('link không phải TikTok thì báo lỗi ngay', async () => {
+  it('lưu được link YouTube vào kho', async () => {
     const interaction = fakeInteraction({ options: { link: 'https://youtube.com/watch?v=1' } });
     const { ctx, calls } = fakeCtx();
     await handleLibraryCommand(interaction, ctx);
+    assert.equal(calls.saved.length, 1, 'phải tải và lưu bài YouTube');
+  });
+
+  it('link mạng nội bộ thì báo lỗi ngay', async () => {
+    const interaction = fakeInteraction({ options: { link: 'http://127.0.0.1/a.mp3' } });
+    const { ctx, calls } = fakeCtx();
+    await handleLibraryCommand(interaction, ctx);
     assert.equal(calls.saved.length, 0);
-    assert.match(interaction.edits[0].embeds[0].data.description, /TikTok/);
+    assert.match(interaction.edits[0].embeds[0].data.description, /mạng nội bộ/);
   });
 
   it('xoa:<id> thì xoá bài', async () => {

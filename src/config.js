@@ -215,7 +215,7 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     // Bot có tự tắt tiếng / tự điếc khi treo 24/7 không (mặc định: KHÔNG tắt tiếng để phát nhạc được)
     voiceStaySelfMute: getBool(env, 'VOICE_STAY_SELF_MUTE', false),
     voiceStaySelfDeaf: getBool(env, 'VOICE_STAY_SELF_DEAF', true),
-    // Phát nhạc trong kênh thoại (link TikTok)
+    // Phát nhạc trong kênh thoại (link YouTube/TikTok/SoundCloud… hoặc tên bài)
     musicEnabled: getBool(env, 'MUSIC_ENABLED', true),
     musicMaxMinutes: getInt(env, 'MUSIC_MAX_MINUTES', 120),
     musicMaxQueue: getInt(env, 'MUSIC_MAX_QUEUE', 20),

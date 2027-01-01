@@ -581,7 +581,7 @@ export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled 
         '`/thoigian [user:@ai_do]` — giờ vào/ra kênh thoại, tổng thời gian hôm nay/7 ngày\n' +
         '`/treothoat kenh:#kênh` — bot treo 24/7 trong kênh thoại, tự vào lại khi bị văng/kéo ra\n' +
         '`/treothoat tat:true` — tắt treo 24/7 và rời kênh\n' +
-        '`/nhac link:<link TikTok>` — phát nhạc trong kênh thoại (có hàng đợi)\n' +
+        '`/nhac link:<link hoặc tên bài>` — phát nhạc trong kênh thoại (có hàng đợi)\n' +
         '`/nhac bo:true` `/nhac dung:true` `/nhac roi:true` — bỏ bài / dừng / rời kênh\n' +
         '`/luunhac link:<link>` — lưu nhạc vào kho để phát lại nhanh\n' +
         '`/luunhac` — xem kho nhạc · `/luunhac xoa:<mã>` — xoá · `/nhac luu:<mã>` — phát lại\n' +

@@ -145,15 +145,17 @@ describe('parseMusicUrl', () => {
     assert.equal(parseMusicUrl('http://tiktok.com/@a/video/1').ok, true);
   });
 
-  it('từ chối link không phải TikTok', () => {
+  it('nhận link YouTube (đã bật lại)', () => {
     const result = parseMusicUrl('https://www.youtube.com/watch?v=abc');
-    assert.equal(result.ok, false);
-    assert.match(result.reason, /TikTok/);
+    assert.equal(result.ok, true);
+    assert.equal(result.source, 'youtube');
   });
 
-  it('từ chối chuỗi rỗng hoặc rác', () => {
+  it('từ chối chuỗi rỗng, còn chữ thường thì coi là tên bài', () => {
     assert.equal(parseMusicUrl('').ok, false);
-    assert.equal(parseMusicUrl('không phải link').ok, false);
+    const named = parseMusicUrl('không phải link');
+    assert.equal(named.ok, true);
+    assert.equal(named.kind, 'search');
   });
 });
 
@@ -193,12 +195,15 @@ describe('MusicPlayer', () => {
     assert.ok(types.includes('start'), `sự kiện: ${types.join(',')}`);
   });
 
-  it('từ chối link không phải TikTok ngay từ đầu', async () => {
+  it('nhận link ngoài TikTok (YouTube, Facebook…) — không từ chối nguồn nào', async () => {
     const player = makePlayer();
-    await assert.rejects(
-      player.enqueue({ guildId: GUILD, channelId: '1', url: 'https://facebook.com/x' }),
-      /TikTok/,
-    );
+    const { position } = await player.enqueue({
+      guildId: GUILD,
+      channelId: '1',
+      guild: { voiceAdapterCreator: () => {} },
+      url: 'https://www.youtube.com/watch?v=abc',
+    });
+    assert.equal(position, 1);
   });
 
   it('chặn khi hàng đợi đầy', async () => {
@@ -591,11 +596,53 @@ describe('MusicPlayer — nhận nhiều nguồn nhạc', () => {
           calls.probed = file;
           return 192;
         },
+        searchYouTube: async (ytdlp, query) => {
+          calls.youtubeQuery = query;
+          return [{ url: 'https://www.youtube.com/watch?v=yt1', title: 'Chờ Đợi Có Đáng Sợ', duration: 210 }];
+        },
         ...mediaOverride,
       },
     });
     return { player, calls };
   }
+
+  it('gõ TÊN BÀI: tìm SoundCloud trước, thấy thì phát bản SoundCloud', async () => {
+    const { player, calls } = sourcesPlayer();
+    const inputs = await player.resolveInputs(parseMusicUrl('Chờ Đợi Có Đáng Sợ'));
+    assert.equal(calls.query, 'Chờ Đợi Có Đáng Sợ');
+    assert.equal(inputs[0].url, 'https://soundcloud.com/a/cho-doi');
+    assert.equal(inputs[0].source, 'soundcloud');
+    assert.equal(calls.youtubeQuery, undefined, 'SoundCloud có rồi thì khỏi gọi YouTube');
+  });
+
+  it('gõ TÊN BÀI: SoundCloud không có thì tìm tiếp YouTube (phát trực tiếp)', async () => {
+    const { player, calls } = sourcesPlayer({ searchSoundCloud: async () => null, fetchInfo: async () => { throw new Error('x'); } });
+    const inputs = await player.resolveInputs(parseMusicUrl('Chờ Đợi Có Đáng Sợ'));
+    assert.equal(calls.youtubeQuery, 'Chờ Đợi Có Đáng Sợ');
+    assert.equal(inputs[0].url, 'https://www.youtube.com/watch?v=yt1');
+    assert.equal(inputs[0].source, 'youtube');
+    assert.equal(inputs[0].kind, 'stream');
+  });
+
+  it('gõ TÊN BÀI: không nguồn nào có thì báo rõ tên đã tìm', async () => {
+    const { player } = sourcesPlayer({
+      searchSoundCloud: async () => null,
+      fetchInfo: async () => { throw new Error('x'); },
+      searchYouTube: async () => [],
+    });
+    await assert.rejects(
+      player.resolveInputs(parseMusicUrl('Bài Không Tồn Tại')),
+      /Không tìm thấy bài nào khớp "Bài Không Tồn Tại"/,
+    );
+  });
+
+  it('link YouTube: giữ nguyên link, phát trực tiếp', async () => {
+    const { player } = sourcesPlayer();
+    const inputs = await player.resolveInputs(parseMusicUrl('https://youtu.be/abc'));
+    assert.equal(inputs[0].url, 'https://youtu.be/abc');
+    assert.equal(inputs[0].source, 'youtube');
+    assert.equal(inputs[0].kind, 'stream');
+  });
 
   it('link SoundCloud thường: trả về 1 bài, nguồn soundcloud', async () => {
     const { player } = sourcesPlayer();
@@ -605,7 +652,7 @@ describe('MusicPlayer — nhận nhiều nguồn nhạc', () => {
     assert.match(inputs[0].url, /soundcloud\.com\/a\/b/);
   });
 
-  it('link Spotify: lấy tên bài rồi tìm bản trên SoundCloud (KHÔNG dùng YouTube)', async () => {
+  it('link Spotify: lấy tên bài rồi tìm bản trên SoundCloud', async () => {
     const { player, calls } = sourcesPlayer();
     const inputs = await player.resolveInputs(parseMusicUrl('https://open.spotify.com/track/abc'));
     assert.equal(calls.spotifyUrl, 'https://open.spotify.com/track/abc');
@@ -968,10 +1015,10 @@ describe('MusicPlayer — kho nhạc đã lưu', () => {
     assert.equal(saved[0].savedBy, 'u1');
   });
 
-  it('saveToLibrary từ chối link không phải TikTok và video quá dài', async () => {
+  it('saveToLibrary từ chối link mạng nội bộ và video quá dài', async () => {
     const library = { save: async () => ({}), filePath: () => '/tmp/x.ogg' };
     const player = makePlayer({ library });
-    await assert.rejects(player.saveToLibrary({ url: 'https://facebook.com/x' }), /TikTok/);
+    await assert.rejects(player.saveToLibrary({ url: 'http://192.168.1.5/a.mp3' }), /mạng nội bộ/);
 
     const longPlayer = makePlayer({
       library,
