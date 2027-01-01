@@ -243,8 +243,7 @@ export class AccountBot {
       logger: this.logger,
       config,
       voiceStay: this.voiceStay,
-      music: this.music,
-      musicLibrary: this.musicLibrary,
+      library: this.musicLibrary,
       notify: (type, payload) => this.#onMusicEvent(type, payload),
     });
     this.ctx = {

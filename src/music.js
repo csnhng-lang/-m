@@ -16,13 +16,16 @@ import { MusicLibrary, formatBytes } from './musicLibrary.js';
 import { isPrivateHost } from './media.js';
 
 import {
+  deezerTracks,
   downloadAudio,
   downloadDirectFile,
   expandPlaylistUrls,
   probeDurationSeconds,
   searchSoundCloud,
   searchSoundCloudCandidates,
+  searchYouTube,
   spotifyTrackName,
+  spotifyTracks,
   ensureFfmpeg,
   ensureYtDlp,
   fetchInfo,
@@ -220,13 +223,25 @@ export class MusicPlayer {
     this.notify = notify;
     this.library = library;
     this.timers = timers;
+    // LƯU Ý: `this.media` là danh sách **chọn lọc** — hàm nào không có trong đây thì lúc chạy thật sẽ
+    // nổ `is not a function` (test lại qua được vì test tự tiêm media giả).
+    // Thêm hàm mới vào media.js thì phải thêm vào đây; có test quét chính file này để bắt lỗi đó.
     this.media = {
       ensureYtDlp,
       ensureFfmpeg,
       fetchInfo,
       downloadAudio,
+      downloadDirectFile,
+      probeDurationSeconds,
       transcodeToOgg,
       removeQuietly,
+      expandPlaylistUrls,
+      searchSoundCloud,
+      searchSoundCloudCandidates,
+      searchYouTube,
+      spotifyTrackName,
+      spotifyTracks,
+      deezerTracks,
       openStream: (file) => createReadStream(file),
       openOpusStream,
       openOpusStreamFromUrl,

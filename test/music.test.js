@@ -570,11 +570,35 @@ describe('MusicPlayer — tốc độ bắt nhạc', () => {
   });
 });
 
+describe('MusicPlayer — media thật (chống lỗi "is not a function")', () => {
+  // Lỗi thật gặp trên bot: `this.media.searchSoundCloud is not a function` vì `this.media` chỉ chứa
+  // danh sách hàm CHỌN LỌC, còn test thì tự tiêm media giả nên không phát hiện được.
+  it('mọi media.<hàm> mà music.js gọi đều có thật trên module media.js', async () => {
+    const { readFileSync } = await import('node:fs');
+    const player = new MusicPlayer({});
+    const source = readFileSync(new URL('../src/music.js', import.meta.url), 'utf8');
+    const used = [...new Set([...source.matchAll(/this\.media\.([A-Za-z0-9_]+)/g)].map((m) => m[1]))];
+    assert.ok(used.length > 10, 'phải quét được danh sách hàm đang dùng');
+    for (const name of used) {
+      assert.equal(
+        typeof player.media[name],
+        'function',
+        `music.js gọi this.media.${name} nhưng chưa khai báo trong constructor — lúc chạy thật sẽ nổ`,
+      );
+    }
+  });
+
+  it('tạo player kiểu index.js thì có kho nhạc (library) để /luunhac dùng', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+    assert.match(src, /new MusicPlayer\(\{[\s\S]{0,600}?library: this\.musicLibrary/, 'index.js phải truyền `library:` chứ không phải `musicLibrary:`');
+  });
+});
+
 describe('MusicPlayer — nhận nhiều nguồn nhạc', () => {
   function sourcesPlayer(mediaOverride = {}) {
     const calls = { enqueued: [] };
-    const player = makePlayer({
-      media: {
+    const base = {
         spotifyTrackName: async (url) => {
           calls.spotifyUrl = url;
           return 'Chờ Đợi Có Đáng Sợ by Andiez';
@@ -600,9 +624,23 @@ describe('MusicPlayer — nhận nhiều nguồn nhạc', () => {
           calls.youtubeQuery = query;
           return [{ url: 'https://www.youtube.com/watch?v=yt1', title: 'Chờ Đợi Có Đáng Sợ', duration: 210 }];
         },
-        ...mediaOverride,
-      },
-    });
+    };
+    const media = { ...base, ...mediaOverride };
+    // Bot thật tìm bằng `searchSoundCloudCandidates`; test nào chỉ giả `searchSoundCloud` thì dựng
+    // cầu nối để hành vi vẫn đúng như trước.
+    if (!mediaOverride.spotifyTracks) {
+      media.spotifyTracks = async (url) => {
+        const title = await media.spotifyTrackName(url);
+        return [{ title, artist: null, duration: 0, thumbnail: null }];
+      };
+    }
+    if (!mediaOverride.searchSoundCloudCandidates) {
+      media.searchSoundCloudCandidates = async (ytdlp, query, options) => {
+        const single = await media.searchSoundCloud(ytdlp, query, options);
+        return single ? [single] : [];
+      };
+    }
+    const player = makePlayer({ media });
     return { player, calls };
   }
 
