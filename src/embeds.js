@@ -443,8 +443,10 @@ export function buildNowPlayingEmbed(
   chips.push(duration ? `⏱ **${formatClock(duration)}**` : '⏱ **--:--**');
   lines.push(chips.join('   ·   '));
   lines.push('');
-  // Có ảnh thanh tiến trình thì không vẽ thanh ký tự nữa (tránh 2 thanh trùng nhau).
-  if (!barImage) lines.push(buildProgressBar(position, duration));
+  // LUÔN có thanh ký tự: ảnh thanh tiến trình là phần thêm cho đẹp, nhưng có lúc Discord không
+  // hiện ảnh (client điện thoại, thiếu quyền, ảnh lỗi) — khi đó thẻ sẽ **trắng thanh** nếu phụ
+  // thuộc ảnh. Thanh ký tự thì kiểu gì cũng hiện.
+  lines.push(buildProgressBar(position, duration));
   lines.push(
     `\`${formatClock(position)}\`  ⎯  \`${duration ? formatClock(duration) : '--:--'}\``,
   );

@@ -689,6 +689,34 @@ export class MusicPlayer {
   }
 
   /**
+   * Tạm dừng bài đang phát (không đổi gì nếu đang dừng rồi).
+   * Dùng cho chế độ tự dừng khi phòng vắng người — im lặng, không thông báo ra kênh chat.
+   * @returns {boolean} vừa tạm dừng hay không
+   */
+  pause(guildId) {
+    const session = this.#sessions.get(String(guildId));
+    if (!session?.current || !session.player || session.paused) return false;
+    session.offsetSeconds = this.#positionOf(session);
+    session.startedAt = null;
+    session.player.pause();
+    session.paused = true;
+    return true;
+  }
+
+  /**
+   * Chạy tiếp bài đang tạm dừng (không đổi gì nếu đang chạy rồi).
+   * @returns {boolean} vừa chạy tiếp hay không
+   */
+  resume(guildId) {
+    const session = this.#sessions.get(String(guildId));
+    if (!session?.current || !session.player || !session.paused) return false;
+    session.player.unpause();
+    session.paused = false;
+    session.startedAt = Date.now();
+    return true;
+  }
+
+  /**
    * Tạm dừng / tiếp tục bài đang phát.
    * @returns {'paused'|'resumed'|null} `null` nếu không có bài nào đang phát.
    */

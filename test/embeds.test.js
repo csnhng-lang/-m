@@ -285,6 +285,21 @@ describe('thẻ nhạc "đang phát"', () => {
     assert.match(real.description, /\*\*omns57\*\*/);
   });
 
+  it('LUÔN có thanh tiến trình bằng ký tự, kể cả khi đính kèm ảnh thanh', () => {
+    // Lỗi thật: thẻ nhạc trên điện thoại không hiện thanh nào vì bot chỉ dựa vào ảnh thanh tiến
+    // trình (ảnh không hiển thị được là mất luôn thanh). Giờ thanh ký tự có mặt trong mọi thẻ.
+    const withImage = buildNowPlayingEmbed(TRACK, {
+      position: 100,
+      barImage: 'bar.png',
+      queueLength: 1,
+    }).data;
+    assert.match(withImage.description, /▰*🔘▱+/, 'phải còn thanh ký tự trong mô tả');
+    assert.match(withImage.image?.url ?? '', /attachment:\/\/bar\.png/, 'ảnh thanh vẫn được đính');
+
+    const withoutImage = buildNowPlayingEmbed(TRACK, { position: 100, queueLength: 1 }).data;
+    assert.match(withoutImage.description, /▰*🔘▱+/, 'không có ảnh thì càng phải có thanh ký tự');
+  });
+
   it('có thanh tiến trình theo vị trí đang phát', () => {
     const data = buildNowPlayingEmbed(TRACK, { position: 1751 }).data;
     assert.match(data.description, /▰+🔘▱+/);
@@ -307,10 +322,10 @@ describe('thẻ nhạc "đang phát"', () => {
     );
   });
 
-  it('có ảnh thanh tiến trình thì gắn ảnh và bỏ thanh ký tự', () => {
+  it('có ảnh thanh tiến trình thì gắn ảnh VÀ vẫn giữ thanh ký tự dự phòng', () => {
     const data = buildNowPlayingEmbed(TRACK, { position: 10, barImage: 'bar.png' }).data;
     assert.equal(data.image.url, 'attachment://bar.png', 'gắn ảnh làm thanh phát');
-    assert.doesNotMatch(data.description, /▱/, 'không vẽ thêm thanh ký tự nữa');
+    assert.match(data.description, /🔘/, 'thanh ký tự vẫn còn (phòng khi client không hiện ảnh)');
     assert.match(data.description, /0:10/);
   });
 

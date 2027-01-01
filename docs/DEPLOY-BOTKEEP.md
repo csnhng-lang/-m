@@ -383,6 +383,9 @@ Không tìm thấy thì bot báo rõ để sếp dán link SoundCloud trực ti�
 | Xem kho / xoá | `/luunhac` · `/luunhac xoa:<mã>` |
 | Phát lại bài đã lưu | `/nhac luu:<mã>` |
 
+**Phòng vắng thì tự dừng nhạc:** chỉ còn mình bot trong kênh thoại là nhạc tự tạm dừng, có người vào
+thì tự chạy tiếp đúng chỗ cũ — **không gửi tin thông báo** nào. Tắt bằng `MUSIC_AUTO_PAUSE_ALONE=false`.
+
 Tin tạm *⏳ Vẫn đang tải nhạc* tự xoá khi thẻ nhạc hiện (hoặc khi hết nhạc) — kênh không bị hai tin chồng nhau.
 
 Bot phát **trong kênh đang treo 24/7** nếu đã bật `/treothoat`; nếu chưa thì phát trong kênh thoại

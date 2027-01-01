@@ -400,6 +400,85 @@ describe('MusicPlayer — không rời/vào kênh thoại liên tục', () => {
   });
 });
 
+describe('MusicPlayer — tự tạm dừng khi phòng vắng (pause/resume)', () => {
+  function pausablePlayer() {
+    const calls = { paused: 0, unpaused: 0 };
+    const voiceLib = fakeVoiceLib();
+    voiceLib.createAudioPlayer = () => ({
+      on: () => {},
+      off: () => {},
+      play: (resource) => voiceLib.played.push(resource),
+      stop: () => {},
+      pause() {
+        calls.paused += 1;
+        this.pausedState = true;
+      },
+      unpause() {
+        calls.unpaused += 1;
+        this.pausedState = false;
+      },
+    });
+    const player = makePlayer({
+      voiceLib,
+      media: {
+        fetchInfo: async () => ({ id: '1', title: 'Bài test', duration: 90, uploader: null, webpageUrl: 'x' }),
+        resolveStreamSource: async () => ({
+          streamUrl: 'https://cdn.tiktok.com/a.mp4',
+          info: { id: '1', title: 'Bài test', duration: 90, uploader: null, webpageUrl: 'x' },
+        }),
+        openOpusStreamFromUrl: async () => ({
+          stream: { fake: 'net-opus', destroy: () => {} },
+          kill: () => {},
+          fromNetwork: true,
+        }),
+      },
+    });
+    return { player, calls };
+  }
+
+  it('pause() rồi resume() gọi đúng lệnh của trình phát', async () => {
+    const { player, calls } = pausablePlayer();
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.equal(player.pause(GUILD), true);
+    assert.equal(player.isPaused(GUILD), true);
+    assert.equal(calls.paused, 1);
+
+    assert.equal(player.pause(GUILD), false, 'đang dừng rồi thì thôi');
+    assert.equal(calls.paused, 1);
+
+    assert.equal(player.resume(GUILD), true);
+    assert.equal(player.isPaused(GUILD), false);
+    assert.equal(calls.unpaused, 1);
+    assert.equal(player.resume(GUILD), false, 'đang chạy rồi thì thôi');
+  });
+
+  it('tự tạm dừng KHÔNG gửi thông báo nào ra kênh chat', async () => {
+    const { player } = pausablePlayer();
+    await player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      textChannelId: '777',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const before = player.__fake.events.length;
+
+    player.pause(GUILD);
+    player.resume(GUILD);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    assert.equal(player.__fake.events.length, before, 'không có sự kiện/thông báo mới');
+  });
+});
+
 describe('MusicPlayer — phát trực tiếp (không tải file)', () => {
   function streamingPlayer({ duration = 90, config = {}, calls = {}, streamThrows = false } = {}) {
     const voiceLib = fakeVoiceLib();

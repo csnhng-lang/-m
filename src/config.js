@@ -232,6 +232,8 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     // 0 = KHÔNG giới hạn độ dài bài (mặc định: phát được cả video nhiều tiếng)
     musicMaxMinutes: getInt(env, 'MUSIC_MAX_MINUTES', 0, { minimum: 0 }),
     musicMaxQueue: getInt(env, 'MUSIC_MAX_QUEUE', 20),
+    // Chỉ còn mình bot trong kênh thoại thì tự tạm dừng (có người vào tự chạy tiếp, im lặng)
+    musicAutoPauseAlone: getBool(env, 'MUSIC_AUTO_PAUSE_ALONE', true),
     musicDir: String(env.MUSIC_DIR ?? 'data/music').trim(),
     musicLibraryDir: String(env.MUSIC_LIBRARY_DIR ?? 'data/music-library').trim(),
     musicLibraryMax: getInt(env, 'MUSIC_LIBRARY_MAX', 200),
@@ -277,6 +279,7 @@ export function redactConfig(config) {
     voiceStayEnabled: config.voiceStayEnabled,
     musicEnabled: config.musicEnabled,
     musicMaxMinutes: config.musicMaxMinutes,
+    musicAutoPauseAlone: config.musicAutoPauseAlone,
     musicMaxQueue: config.musicMaxQueue,
     musicDir: config.musicDir,
     musicLibraryDir: config.musicLibraryDir,

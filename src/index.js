@@ -49,6 +49,7 @@ import { MusicPlayer } from './music.js';
 import { MUSIC_PREFIXES, MessageMusicInteraction, parseMusicPrefixCommand } from './musicPrefix.js';
 import { MusicCardAnchors, deleteCardReply, editCardReply } from './musicCard.js';
 import { MusicNotices } from './musicNotice.js';
+import { countHumans, decideAutoPause } from './autoPause.js';
 import { sendWithFallback } from './musicNotify.js';
 import { renderProgressBarPng } from './progressImage.js';
 import { MusicLibrary } from './musicLibrary.js';
@@ -228,6 +229,8 @@ export class AccountBot {
     this.nowPlaying = new Map();
     // Tin nhắn trả lời /nhac của từng server — sửa nó thành thẻ điều khiển khi bài bắt đầu phát.
     this.musicCardAnchors = new MusicCardAnchors();
+    // Server nào đang bị bot TỰ tạm dừng vì phòng vắng người (để tự chạy lại khi có người vào).
+    this.autoPaused = new Set();
     // Tin nhắn tạm "⏳ Vẫn đang tải nhạc" theo guild — xoá ngay khi thẻ nhạc hiện ra.
     this.musicNotices = new MusicNotices({
       logger: this.logger,
@@ -343,6 +346,67 @@ export class AccountBot {
     } catch (error) {
       this.logger.warning(`Không đồng bộ được trạng thái kênh thoại: ${error.message}`);
     }
+  }
+
+  // --- tự tạm dừng khi phòng vắng --------------------------------------- //
+  /**
+   * Chỉ còn mình bot trong kênh thoại => **tự tạm dừng** bài đang phát; có người vào => tự chạy
+   * tiếp đúng chỗ cũ. Hoàn toàn im lặng: không gửi tin nhắn "đã dừng"/"đã chạy lại".
+   *
+   * Chỉ tự chạy lại bài do CHÍNH bot tạm dừng — nếu sếp tự bấm "Tạm dừng" thì vẫn giữ nguyên.
+   *
+   * @returns {Promise<'pause'|'resume'|'forget'|null>} việc vừa làm
+   */
+  async #syncAutoPause(guildId) {
+    const key = String(guildId ?? '');
+    const music = this.music;
+    if (!music || !key) return null;
+
+    if (this.config.musicAutoPauseAlone === false) return null; // sếp tắt tính năng này
+    const status = music.status?.(key) ?? null;
+    const hasTrack = Boolean(status?.current);
+    const autoPaused = this.autoPaused.has(key);
+    if (!hasTrack) {
+      if (autoPaused) this.autoPaused.delete(key);
+      return autoPaused ? 'forget' : null;
+    }
+
+    const guild = this.client.guilds.cache.get(key) ?? null;
+    const channel = guild?.channels?.cache?.get(String(status.channelId ?? '')) ?? null;
+    if (!channel?.members) return null; // chưa có dữ liệu kênh — lần cập nhật sau kiểm lại
+
+    const humans = countHumans(channel, this.client.user?.id ?? null);
+    const action = decideAutoPause({ humans, hasTrack, autoPaused });
+
+    if (action === 'pause') {
+      if (music.pause(key)) {
+        this.autoPaused.add(key);
+        this.logger.info?.(
+          `Nhạc: kênh thoại chỉ còn bot — tự TẠM DỪNG "${status.current?.title ?? 'bài này'}" ` +
+            '(im lặng, không thông báo ra kênh chat).',
+        );
+        return 'pause';
+      }
+      return null;
+    }
+
+    if (action === 'resume') {
+      if (music.resume(key)) {
+        this.autoPaused.delete(key);
+        this.logger.info?.(
+          `Nhạc: có người vào lại kênh thoại (${humans}) — tự CHẠY TIẾP "${status.current?.title ?? 'bài này'}".`,
+        );
+        return 'resume';
+      }
+      this.autoPaused.delete(key);
+      return null;
+    }
+
+    if (action === 'forget') {
+      this.autoPaused.delete(key);
+      return 'forget';
+    }
+    return null;
   }
 
   // --- kênh thoại ------------------------------------------------------- //
@@ -529,6 +593,8 @@ export class AccountBot {
         messageId: sent.id ?? anchor?.message?.id ?? null,
         anchor: fromAnchor ? this.musicCardAnchors?.get?.(payload.guildId) ?? null : null,
       });
+      // Bài vừa bắt đầu: nếu phòng đang vắng người thì tạm dừng luôn (và tự chạy khi có người).
+      await this.#syncAutoPause(payload.guildId);
     } else if (type === 'queueEnd' || type === 'error') {
       this.#stopNowPlaying(payload.guildId);
       await this.#clearMusicNotice(payload.guildId);
@@ -629,6 +695,10 @@ export class AccountBot {
       return;
     }
 
+    // Lưới an toàn: lỡ mất sự kiện voice (bot restart, cache trễ) thì vòng cập nhật này vẫn
+    // phát hiện phòng vắng và tự tạm dừng.
+    await this.#syncAutoPause(guildId).catch(() => {});
+
     const paused = this.music.isPaused?.(guildId) ?? false;
     const position = this.music.position?.(guildId) ?? 0;
     const duration = status.current?.duration ?? 0;
@@ -728,6 +798,10 @@ export class AccountBot {
         });
       if (moved) return;
     }
+
+    const guildIdForMusic = newState?.guild?.id ?? oldState?.guild?.id ?? null;
+    // Có người vào / rời kênh thoại => kiểm tra phòng có vắng tanh không (tự tạm dừng, im lặng).
+    if (guildIdForMusic) await this.#syncAutoPause(guildIdForMusic);
 
     if (!this.voice) return;
     const guildId = newState?.guild?.id ?? oldState?.guild?.id ?? null;

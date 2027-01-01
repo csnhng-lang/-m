@@ -213,6 +213,7 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `MUSIC_MAX_QUEUE` | `20` | Số bài tối đa trong hàng đợi |
 | `SPOTIFY_CLIENT_ID` | *(trống)* | Chỉ cần khi muốn đọc **album/playlist Spotify** (tạo app miễn phí ở Spotify Developer Dashboard) |
 | `SPOTIFY_CLIENT_SECRET` | *(trống)* | Đi kèm Client ID ở trên |
+| `MUSIC_AUTO_PAUSE_ALONE` | `true` | Chỉ còn mình bot trong kênh thoại thì **tự tạm dừng**, có người vào tự chạy tiếp (không thông báo). `false` = tắt |
 | `MUSIC_STREAM_MAX_MINUTES` | `300` | Bài **ngắn hơn** mức này thì **phát trực tiếp** (không tải file, có tiếng sau ~2–3 giây). Mặc định `300` = phát trực tiếp tới **5 giờ**; dài hơn thì tải file (link CDN của YouTube chỉ sống ~6 giờ nên stream quá lâu dễ đứt); `0` = luôn tải file |
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
 | `MUSIC_LIBRARY_DIR` | `data/music-library` | Kho nhạc đã lưu (file `.ogg` + danh mục) |
@@ -305,6 +306,9 @@ Chọn `P!` vì server còn **bot nhạc khác cũng dùng `!p`** — trước �
 - Thẻ "đang phát" **tự xoá** khi bài kết thúc / bị Dừng; phát bài mới thì thẻ cũ cũng bị xoá (tắt bằng `MUSIC_CARD_AUTO_DELETE=false`).
 - Tin tạm **"⏳ Vẫn đang tải nhạc"** (chỉ hiện khi bài tải lâu) **tự xoá ngay khi thẻ nhạc hiện** — không còn cảnh hai tin chồng nhau;
   nếu bài đã phát được thì bot còn **không gửi** tin tạm đó nữa.
+- **Tự tạm dừng khi phòng vắng**: chỉ còn **mình bot** trong kênh thoại thì nhạc tự tạm dừng, có người
+  vào thì **tự chạy tiếp đúng chỗ cũ** — hoàn toàn im lặng, **không gửi tin thông báo** nào. Chỉ tự chạy
+  lại bài do bot tự dừng; ai bấm "Tạm dừng" bằng tay thì vẫn dừng. Tắt bằng `MUSIC_AUTO_PAUSE_ALONE=false`.
 - **Không giới hạn độ dài bài**: mặc định phát được cả video **5 tiếng** trở lên (`MUSIC_MAX_MINUTES=0`),
   hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`). Muốn chặn lại thì đặt `MUSIC_MAX_MINUTES=120`.
 - **Phát trực tiếp, không tải file**: bot lấy link nhạc rồi phát thẳng từ CDN của nguồn (YouTube, TikTok) — bấm lệnh là
