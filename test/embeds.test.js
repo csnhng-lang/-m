@@ -272,6 +272,19 @@ describe('thẻ nhạc "đang phát"', () => {
     assert.ok(data.timestamp, 'có mốc thời gian');
   });
 
+  it('nguồn không trả tên người đăng thì KHÔNG hiện dòng "?"', () => {
+    // yt-dlp hay trả uploader = "?" hoặc "Unknown" (SoundCloud) — trước đây thẻ có một dòng chỉ
+    // có dấu "?" trông như lỗi.
+    for (const uploader of ['?', 'Unknown', 'Unknown artist', ' . ', null, undefined, '']) {
+      const data = buildNowPlayingEmbed({ ...TRACK, uploader }, { queueLength: 1 }).data;
+      assert.doesNotMatch(data.description, /^\?\*\*$/m, `uploader=${uploader}`);
+      assert.doesNotMatch(data.description.split('\n')[0], /^[...]$/, `uploader=${uploader}`);
+    }
+    // Có tên thật thì vẫn hiện.
+    const real = buildNowPlayingEmbed(TRACK, { queueLength: 1 }).data;
+    assert.match(real.description, /\*\*omns57\*\*/);
+  });
+
   it('có thanh tiến trình theo vị trí đang phát', () => {
     const data = buildNowPlayingEmbed(TRACK, { position: 1751 }).data;
     assert.match(data.description, /▰+🔘▱+/);

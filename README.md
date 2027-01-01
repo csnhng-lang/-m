@@ -303,6 +303,8 @@ Chọn `P!` vì server còn **bot nhạc khác cũng dùng `!p`** — trước �
   phụ thuộc việc gửi tin mới. Nếu không sửa được tin cũ, bot gửi tin mới; nếu kênh chặn nút thì gửi bản
   không nút; nếu thiếu quyền gửi khung (`Embed Links`) thì gửi **chữ trơn** — kiểu gì cũng thấy bài đang phát.
 - Thẻ "đang phát" **tự xoá** khi bài kết thúc / bị Dừng; phát bài mới thì thẻ cũ cũng bị xoá (tắt bằng `MUSIC_CARD_AUTO_DELETE=false`).
+- Tin tạm **"⏳ Vẫn đang tải nhạc"** (chỉ hiện khi bài tải lâu) **tự xoá ngay khi thẻ nhạc hiện** — không còn cảnh hai tin chồng nhau;
+  nếu bài đã phát được thì bot còn **không gửi** tin tạm đó nữa.
 - Video bị giới hạn **2 giờ** (`MUSIC_MAX_MINUTES=120`), hàng đợi tối đa **20 bài** (`MUSIC_MAX_QUEUE`).
 - **Phát trực tiếp, không tải file**: bot lấy link nhạc rồi phát thẳng từ CDN của nguồn (YouTube, TikTok) — bấm lệnh là
   **có tiếng sau ~2–3 giây**, không chờ tải về đĩa, không chờ chuyển mã cả bài. Đo thật: bài 24 giây

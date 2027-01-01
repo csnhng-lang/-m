@@ -431,7 +431,11 @@ export function buildNowPlayingEmbed(
   // thông tin ngắn → thanh tiến trình → mốc thời gian. Thanh tiến trình nằm sát dưới cùng nên
   // mắt thấy nó "nhích" rõ mỗi lần bot cập nhật.
   const lines = [];
-  if (track.uploader) lines.push(`**${plainText(track.uploader, 100)}**`);
+  // Bỏ dòng "người đăng" nếu nguồn không trả tên (yt-dlp hay trả "?" / "Unknown" cho SoundCloud):
+  // trước đây kênh hiện một dòng chỉ có dấu "?" trông như lỗi.
+  const uploader = String(track.uploader ?? '').trim();
+  const hasUploader = uploader !== '' && !/^[?.\-–—\s]+$/.test(uploader) && !/^unknown( artist)?$/i.test(uploader);
+  if (hasUploader) lines.push(`**${plainText(uploader, 100)}**`);
   const requester = track.requesterName ?? track.requesterId ?? null;
   if (requester) lines.push(`✦ Thêm bởi **@${plainText(requester, 100)}**`);
 

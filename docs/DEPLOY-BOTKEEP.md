@@ -383,6 +383,8 @@ Không tìm thấy thì bot báo rõ để sếp dán link SoundCloud trực ti�
 | Xem kho / xoá | `/luunhac` · `/luunhac xoa:<mã>` |
 | Phát lại bài đã lưu | `/nhac luu:<mã>` |
 
+Tin tạm *⏳ Vẫn đang tải nhạc* tự xoá khi thẻ nhạc hiện (hoặc khi hết nhạc) — kênh không bị hai tin chồng nhau.
+
 Bot phát **trong kênh đang treo 24/7** nếu đã bật `/treothoat`; nếu chưa thì phát trong kênh thoại
 của người gõ lệnh và tự rời khi hết nhạc.
 

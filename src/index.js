@@ -48,6 +48,7 @@ import { VoiceStay } from './voiceStay.js';
 import { MusicPlayer } from './music.js';
 import { MUSIC_PREFIXES, MessageMusicInteraction, parseMusicPrefixCommand } from './musicPrefix.js';
 import { MusicCardAnchors, deleteCardReply, editCardReply } from './musicCard.js';
+import { MusicNotices } from './musicNotice.js';
 import { sendWithFallback } from './musicNotify.js';
 import { renderProgressBarPng } from './progressImage.js';
 import { MusicLibrary } from './musicLibrary.js';
@@ -227,6 +228,11 @@ export class AccountBot {
     this.nowPlaying = new Map();
     // Tin nhắn trả lời /nhac của từng server — sửa nó thành thẻ điều khiển khi bài bắt đầu phát.
     this.musicCardAnchors = new MusicCardAnchors();
+    // Tin nhắn tạm "⏳ Vẫn đang tải nhạc" theo guild — xoá ngay khi thẻ nhạc hiện ra.
+    this.musicNotices = new MusicNotices({
+      logger: this.logger,
+      fetchChannel: (id) => this.client.channels.fetch(String(id)),
+    });
     // Luôn ghi nhận kênh thoại; VOICE_LOG=false chỉ tắt phần gửi thông báo ra kênh chat.
     this.voice = new VoiceTracker({ path: config.voiceLogPath, maxDays: config.voiceLogMaxDays });
     this.settings = new SettingsStore({ path: config.settingsPath });
@@ -379,6 +385,7 @@ export class AccountBot {
 
     // Hết hàng đợi => xoá thẻ nhạc sau vài giây (cấu hình được) thay vì để nằm mãi.
     if (type === 'queueEnd' && this.cardAutoDelete) {
+      await this.#clearMusicNotice(payload.guildId);
       await this.#deleteNowPlaying(payload.guildId, {
         delayMs: Math.max(0, Number(this.config.musicCardDeleteDelaySeconds ?? 10) || 0) * 1000,
       });
@@ -413,6 +420,17 @@ export class AccountBot {
         barImage: cardAttachment ? 'bar.png' : null,
       });
     } else if (type === 'downloading') {
+      // Đúng bài đang phát mà vẫn báo "đang tải" thì là rác — thẻ nhạc đã hiện rồi, không gửi.
+      const current = this.music?.status?.(payload.guildId)?.current ?? null;
+      const sameTrack =
+        Boolean(current && payload.track) &&
+        (current.url && payload.track.url
+          ? String(current.url) === String(payload.track.url)
+          : current.title === payload.track.title);
+      if (sameTrack) {
+        this.logger.debug?.('Nhạc: bỏ tin "vẫn đang tải" vì bài này đã phát được.');
+        return;
+      }
       embed = buildSuccessEmbed(
         `Video dài nên tải hơi lâu — bot vẫn đang xử lý "${payload.track?.title ?? 'bài này'}".`,
         { title: '⏳ Vẫn đang tải nhạc' },
@@ -495,7 +513,13 @@ export class AccountBot {
       );
     }
 
+    if (type === 'downloading' && sent) {
+      // Nhớ lại để xoá ngay khi thẻ nhạc hiện ra (sếp không phải thấy 2 tin chồng nhau).
+      this.musicNotices.remember(payload.guildId, { channelId, messageId: sent.id ?? null, message: sent });
+    }
+
     if (type === 'start' && sent) {
+      await this.#clearMusicNotice(payload.guildId);
       // Ghi log để lần sau khỏi đoán: thẻ đã gửi được hay chưa, vào kênh nào.
       if (!fromAnchor) {
         this.logger.info?.(`Nhạc: đã gửi thẻ "đang phát" vào kênh ${channelId} (tin nhắn ${sent.id}).`);
@@ -507,7 +531,13 @@ export class AccountBot {
       });
     } else if (type === 'queueEnd' || type === 'error') {
       this.#stopNowPlaying(payload.guildId);
+      await this.#clearMusicNotice(payload.guildId);
     }
+  }
+
+  /** Xoá tin tạm "⏳ Vẫn đang tải nhạc" của guild (nếu có). */
+  async #clearMusicNotice(guildId) {
+    return this.musicNotices.clear(guildId, { reason: 'thẻ nhạc đã hiện' });
   }
 
   /** Có tự xoá thẻ nhạc khi hết bài / bị dừng không (mặc định: có). */
