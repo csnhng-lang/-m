@@ -13,7 +13,9 @@ describe('fromEnv — tự xoá thẻ nhạc', () => {
     const config = fromEnv({ DISCORD_TOKEN: TOKEN });
     assert.equal(config.musicCardAutoDelete, true);
     assert.equal(config.musicCardDeleteDelaySeconds, 10);
-    assert.equal(config.musicNowPlayingRefreshSeconds, 5); // thanh tiến trình nhích mỗi 5 giây
+    assert.equal(config.musicNowPlayingRefreshSeconds, 3); // thanh tiến trình nhích mỗi 3 giây (sát giờ thật)
+    assert.equal(config.musicMaxMinutes, 0, 'mặc định không giới hạn độ dài bài');
+    assert.equal(config.musicAutoPauseAlone, true, 'mặc định tự tạm dừng khi phòng vắng');
   });
 
   it('tắt được bằng MUSIC_CARD_AUTO_DELETE=false', () => {

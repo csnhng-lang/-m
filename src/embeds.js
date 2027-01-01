@@ -371,7 +371,7 @@ export function buildSuccessEmbed(message, { title = 'Xong' } = {}) {
 export const MUSIC_COLOR = 0x8b5cf6;
 
 /** Số đốt của thanh tiến trình. */
-export const PROGRESS_SEGMENTS = 18;
+export const PROGRESS_SEGMENTS = 20;
 
 /**
  * Thanh tiến trình dạng chữ (Discord không có slider thật).
@@ -447,8 +447,11 @@ export function buildNowPlayingEmbed(
   // hiện ảnh (client điện thoại, thiếu quyền, ảnh lỗi) — khi đó thẻ sẽ **trắng thanh** nếu phụ
   // thuộc ảnh. Thanh ký tự thì kiểu gì cũng hiện.
   lines.push(buildProgressBar(position, duration));
+  // Phần trăm giúp biết CHÍNH XÁC đang ở đâu kể cả khi bài dài hàng tiếng (thanh chỉ có 20 đốt).
+  const percent = duration > 0 ? `${Math.min(100, Math.floor((Math.max(0, position) / duration) * 100))}%` : null;
   lines.push(
-    `\`${formatClock(position)}\`  ⎯  \`${duration ? formatClock(duration) : '--:--'}\``,
+    `\`${formatClock(position)}\`  ⎯  \`${duration ? formatClock(duration) : '--:--'}\`` +
+      (percent ? `   ·   ${percent}` : ''),
   );
 
   embed.setDescription(fitText(lines.join('\n'), DESCRIPTION_LIMIT));
@@ -556,11 +559,20 @@ export function buildMusicStoppedButtons() {
 }
 
 /** "3:07" */
+/**
+ * Đồng hồ dạng `m:ss`, và `h:mm:ss` khi bài dài từ 1 giờ trở lên.
+ *
+ * Trước đây bài 3 tiếng hiện `184:25` — nhìn không ra thời lượng thật. Giờ hiện `3:04:25`,
+ * đúng như thanh phát của YouTube/Spotify.
+ */
 export function formatClock(seconds) {
   const total = Math.max(0, Math.round(Number(seconds) || 0));
-  const minutes = Math.floor(total / 60);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
   const rest = total % 60;
-  return `${minutes}:${String(rest).padStart(2, '0')}`;
+  const pad = (value) => String(value).padStart(2, '0');
+  if (hours > 0) return `${hours}:${pad(minutes)}:${pad(rest)}`;
+  return `${minutes}:${pad(rest)}`;
 }
 
 export function buildHelpEmbed({ prefix, mentionTrigger = 'bot', privacyEnabled = false }) {

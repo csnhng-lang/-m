@@ -238,7 +238,8 @@ export function fromEnv(env = process.env, { requireToken = true } = {}) {
     musicLibraryDir: String(env.MUSIC_LIBRARY_DIR ?? 'data/music-library').trim(),
     musicLibraryMax: getInt(env, 'MUSIC_LIBRARY_MAX', 200),
     // Bao lâu cập nhật thanh tiến trình trên thẻ "đang phát" (giây). 0 = không tự cập nhật.
-    musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 5, { minimum: 0 }),
+    // 3 giây: mức nhanh nhất Discord còn cho sửa tin nhắn thoải mái, thanh bám sát thời gian thật
+    musicNowPlayingRefreshSeconds: getInt(env, 'MUSIC_NOWPLAYING_REFRESH', 3, { minimum: 0 }),
     // Bài ngắn hơn mức này (phút) thì phát TRỰC TIẾP, không tải file. 0 = luôn tải file.
     musicStreamMaxMinutes: getInt(env, 'MUSIC_STREAM_MAX_MINUTES', 300, { minimum: 0 }),
     // Spotify không cho tải nhạc (DRM). Có 2 khoá này bot mới đọc được album/playlist Spotify.

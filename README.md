@@ -218,7 +218,7 @@ Khi bot phát nhạc, thông báo **🎵 Đang phát** có 2 nút bấm ngay dư
 | `MUSIC_DIR` | `data/music` | Nơi lưu file tạm khi tải nhạc (tự xoá sau khi phát) |
 | `MUSIC_LIBRARY_DIR` | `data/music-library` | Kho nhạc đã lưu (file `.ogg` + danh mục) |
 | `MUSIC_LIBRARY_MAX` | `200` | Số bài tối đa trong kho; vượt thì tự xoá bài cũ nhất |
-| `MUSIC_NOWPLAYING_REFRESH` | `5` | Bao nhiêu giây cập nhật thanh tiến trình một lần — **5 giây** thì thanh nhích đều như đang chạy (nhanh nhất là 3, chậm nhất tuỳ sếp; `0` = tắt) |
+| `MUSIC_NOWPLAYING_REFRESH` | `3` | Bao nhiêu giây cập nhật thanh tiến trình một lần — **3 giây** (nhanh nhất Discord còn cho phép) nên thanh bám sát thời gian thật; `0` = tắt |
 | `MUSIC_CARD_AUTO_DELETE` | `true` | Tự **xoá thẻ nhạc** khi bài hát kết thúc hoặc bị Dừng (Tạm dừng thì KHÔNG xoá) |
 | `MUSIC_CARD_DELETE_DELAY` | `10` | Hết hàng đợi thì chờ bao nhiêu giây rồi xoá thẻ (`0` = xoá ngay) |
 | `YTDLP_PATH` | *(trống)* | Đường dẫn `yt-dlp` nếu máy đã có sẵn; trống = bot tự tải lần đầu |
@@ -294,7 +294,7 @@ Chọn `P!` vì server còn **bot nhạc khác cũng dùng `!p`** — trước �
   và tự rời đi khi hết nhạc.
 - Có hàng đợi: gõ `/nhac link:...` nhiều lần để xếp bài; `/nhac` để xem danh sách; `/nhac bo:true` bỏ bài.
 - **Thanh tiến trình chạy theo đúng bài hát**: bot vẽ thanh thành **ảnh PNG** rộng 900 điểm ảnh rồi
-  cập nhật mỗi **5 giây** (`MUSIC_NOWPLAYING_REFRESH`) — thanh nhích rất mịn như thanh phát của trình
+  cập nhật mỗi **3 giây** (`MUSIC_NOWPLAYING_REFRESH`) — thanh nhích rất mịn như thanh phát của trình
   video thật, kèm mốc `0:42 ⎯ 2:39:42`. Vị trí lấy từ `playbackDuration` (số giây **âm thanh đã phát
   thật** do thư viện voice đếm), không phải đồng hồ treo tường, nên không bị chạy nhanh hơn bài.
   Cần quyền **Attach Files**; thiếu quyền đó bot tự quay về thanh ký tự `▰▰🔘▱▱` (vẫn chạy).
@@ -306,6 +306,9 @@ Chọn `P!` vì server còn **bot nhạc khác cũng dùng `!p`** — trước �
 - Thẻ "đang phát" **tự xoá** khi bài kết thúc / bị Dừng; phát bài mới thì thẻ cũ cũng bị xoá (tắt bằng `MUSIC_CARD_AUTO_DELETE=false`).
 - Tin tạm **"⏳ Vẫn đang tải nhạc"** (chỉ hiện khi bài tải lâu) **tự xoá ngay khi thẻ nhạc hiện** — không còn cảnh hai tin chồng nhau;
   nếu bài đã phát được thì bot còn **không gửi** tin tạm đó nữa.
+- **Thanh tiến trình bám đúng thời lượng bài**: vị trí lấy từ **số giây âm thanh đã thật sự phát** (không phải
+  đồng hồ treo tường), kẹp ở 100% đúng lúc hết bài; nếu audio thật dài hơn metadata vài giây thì bot tự nới
+  thời lượng cho khớp; mốc thời gian hiện `3:04:25` với bài dài hàng tiếng và có thêm **phần trăm**.
 - **Tự tạm dừng khi phòng vắng**: chỉ còn **mình bot** trong kênh thoại thì nhạc tự tạm dừng, có người
   vào thì **tự chạy tiếp đúng chỗ cũ** — hoàn toàn im lặng, **không gửi tin thông báo** nào. Chỉ tự chạy
   lại bài do bot tự dừng; ai bấm "Tạm dừng" bằng tay thì vẫn dừng. Tắt bằng `MUSIC_AUTO_PAUSE_ALONE=false`.

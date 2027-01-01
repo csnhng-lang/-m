@@ -465,7 +465,7 @@ export class AccountBot {
       // Thanh tiến trình vẽ bằng ảnh (mịn như thanh phát thật) nếu bot có quyền đính kèm ảnh.
       const canAttach = this.#canAttach(channel);
       cardAttachment = canAttach ? this.#progressAttachment(0, payload.track?.duration ?? 0) : null;
-      const refreshSeconds = Math.max(3, Number(this.config.musicNowPlayingRefreshSeconds ?? 5) || 0);
+      const refreshSeconds = Math.max(3, Number(this.config.musicNowPlayingRefreshSeconds ?? 3) || 0);
       if (cardAttachment) {
         this.logger.info?.(
           `Nhạc: thẻ có thanh tiến trình bằng ẢNH, cập nhật mỗi ${refreshSeconds} giây (ảnh nhích rất mịn).`,
@@ -667,7 +667,7 @@ export class AccountBot {
     this.#stopNowPlaying(key);
     this.nowPlaying.set(key, { channelId, messageId, anchor });
 
-    const configured = Number(this.config.musicNowPlayingRefreshSeconds ?? 5);
+    const configured = Number(this.config.musicNowPlayingRefreshSeconds ?? 3);
     if (configured <= 0) return; // tắt tự cập nhật thanh tiến trình
     // 3 giây là mức nhanh nhất còn an toàn với giới hạn sửa tin nhắn của Discord.
     const seconds = Math.max(3, configured);
@@ -746,7 +746,45 @@ export class AccountBot {
       this.#stopNowPlaying(guildId);
       return;
     }
-    await message.edit(payload).catch(() => this.#stopNowPlaying(guildId));
+    const ok = await message.edit(payload).then(
+      () => true,
+      () => false,
+    );
+    if (ok) {
+      entry.failures = 0;
+      return;
+    }
+
+    // Sửa kèm ẢNH có thể hỏng (thiếu quyền Attach Files, ảnh quá lớn, Discord trục trặc). Thử lại
+    // bằng thẻ CHỈ CÓ CHỮ — thanh tiến trình bằng ký tự vẫn chạy theo đúng thời lượng bài.
+    const { files: _files, ...withoutFiles } = payload;
+    const plainEmbed = buildNowPlayingEmbed(status.current, {
+      queueLength: status.tracks.length,
+      channelName: await this.#voiceChannelName(status.channelId),
+      paused,
+      position,
+      barImage: null,
+    });
+    const retry = await message
+      .edit({ ...withoutFiles, embeds: [plainEmbed] })
+      .then(
+        () => true,
+        () => false,
+      );
+    if (retry) {
+      entry.failures = 0;
+      return;
+    }
+
+    // Hỏng liên tiếp mấy lần mới bỏ cuộc (Discord lag một nhịp không có nghĩa là thẻ chết).
+    entry.failures = (Number(entry.failures) || 0) + 1;
+    this.logger.warning?.(
+      `Nhạc: không cập nhật được thanh tiến trình (lần ${entry.failures}) — thử lại ở nhịp sau.`,
+    );
+    if (entry.failures >= 5) {
+      this.logger.warning?.('Nhạc: bỏ cập nhật thanh tiến trình cho bài này (sửa tin nhắn hỏng 5 lần).');
+      this.#stopNowPlaying(guildId);
+    }
   }
 
   /**

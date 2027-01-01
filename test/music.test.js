@@ -982,6 +982,15 @@ describe('MusicPlayer — thanh tiến trình chạy đúng theo thời lượng
     assert.ok(Math.abs(position - 12) < 1.5, `phải theo âm thanh (~12s), nhận ${position}`);
   });
 
+  it('audio dài hơn metadata vài giây thì tự nới thời lượng (thanh không kịch trần giữa bài)', async () => {
+    const { player, audio } = timedPlayer({ duration: 200 });
+    await start(player);
+    audio.state.playbackDuration = 205000; // thật ra bài dài 205 giây
+    const position = player.position(GUILD);
+    assert.ok(Math.abs(position - 205) < 0.5, `phải báo đúng 205s, nhận ${position}`);
+    assert.equal(player.status(GUILD).current.duration, 205, 'thời lượng trên thẻ được chỉnh theo thật');
+  });
+
   it('không bao giờ vượt quá thời lượng bài', async () => {
     const { player, audio } = timedPlayer({ duration: 60 });
     await start(player);

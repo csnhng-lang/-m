@@ -660,8 +660,21 @@ export class MusicPlayer {
     const clamp = (value) => (duration > 0 ? Math.min(value, duration) : value);
     if (!session.startedAt || session.paused) return clamp(base);
     const playedMs = Number(session.player?.state?.playbackDuration) || 0;
-    if (playedMs > 0) return clamp(base + playedMs / 1000);
-    return clamp(base + (Date.now() - session.startedAt) / 1000);
+    const reached = playedMs > 0 ? base + playedMs / 1000 : base + (Date.now() - session.startedAt) / 1000;
+
+    // Âm thanh thật dài hơn thông tin bài (metadata hay bị thiếu vài giây) => nới thời lượng ra
+    // cho khớp, để thanh tiến trình không "kịch trần" giữa bài.
+    // Chỉ nới khi lệch ÍT (dưới 20% + 30 giây): lệch quá nhiều là số báo sai => kẹp lại như cũ.
+    const believable = duration > 0 && reached > duration + 3 && reached <= duration * 1.2 + 30;
+    if (believable) {
+      const fixed = Math.ceil(reached);
+      session.current.duration = fixed;
+      this.logger?.info?.(
+        `Nhạc: thời lượng thật dài hơn thông tin bài (${formatDuration(duration)} → ${formatDuration(fixed)}) — đã chỉnh để thanh tiến trình khớp.`,
+      );
+      return reached;
+    }
+    return clamp(reached);
   }
 
   /**
