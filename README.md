@@ -323,6 +323,10 @@ Chọn `P!` vì server còn **bot nhạc khác cũng dùng `!p`** — trước �
   Bài treo (không nhích giây nào) thì sau 25 giây bot đẩy lại, quá 60 giây thì bỏ bài đó để hàng đợi
   chạy — **không còn cảnh phải bấm Tạm dừng → Chạy tiếp mới chịu sang bài**. Bài thêm đúng lúc hàng
   đợi vừa hết cũng không bị mất.
+- **Luồng nguồn đứt giữa bài thì tự NỐI LẠI**: TikTok/YouTube đôi khi cắt luồng sau ~1 phút (bài còn
+  hàng chục phút). Bot nhận ra "bài chưa hết mà luồng đã tắt" ⇒ mở lại luồng **đúng chỗ đang phát**
+  (tối đa 3 lần); nếu nguồn vẫn chập chờn thì **tải hẳn file** rồi phát tiếp từ chỗ đó — không còn cảnh
+  "phát 1 phút rồi im".
 - **Không bao giờ "im tiếng dây chuyền"**: sang bài mới bot luôn **xoá cờ tạm dừng của bài trước**
   (lỗi cũ: gõ `P!` bài 1 rồi bài 2, cả hai bài cùng im). Thêm lưới an toàn: có bài, không ai bấm tạm dừng
   mà vị trí **không nhích quá 8 giây** thì bot tự chạy tiếp; kẹt quá **45 giây** thì bỏ bài đó để hàng đợi

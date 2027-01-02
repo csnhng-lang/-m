@@ -199,8 +199,12 @@ export function rankSoundCloudCandidates(candidates, wantedTitle) {
     .sort((a, b) => b.score - a.score || a.index - b.index);
 }
 
+/** Số lần tối đa nối lại luồng khi nguồn đứt giữa bài (trước khi coi như hết bài). */
+export const MAX_STREAM_REJOINS = 3;
+
 export class MusicPlayer {
   #sessions = new Map();
+  #resumePoint = 0;
   #voiceLib = null;
   #ytdlp = null;
   #ffmpeg = null;
@@ -223,6 +227,8 @@ export class MusicPlayer {
     this.notify = notify;
     this.library = library;
     this.timers = timers;
+    // Mốc để nối lại luồng khi nguồn đứt giữa bài (xem #runQueue).
+    this.#resumePoint = 0;
     // LƯU Ý: `this.media` là danh sách **chọn lọc** — hàm nào không có trong đây thì lúc chạy thật sẽ
     // nổ `is not a function` (test lại qua được vì test tự tiêm media giả).
     // Thêm hàm mới vào media.js thì phải thêm vào đây; có test quét chính file này để bắt lỗi đó.
@@ -915,22 +921,68 @@ export class MusicPlayer {
           const track = session.tracks.shift();
           session.current = track;
 
-          try {
-            await this.#playTrack(session, track);
-          } catch (error) {
-            this.logger?.warning?.(`Nhạc: bỏ qua bài ${track.url} — ${error?.message ?? error}`);
-            await this.#emit('error', {
-              guildId: session.guildId,
-              textChannelId: track.textChannelId,
-              track,
-              message: translateMusicError(error?.message ?? String(error)),
-            });
-            await this.#cleanupFiles(session, track);
-            session.current = null;
-            continue;
+          // Thi thoảng luồng mạng của nguồn (TikTok/YouTube) **đứt giữa bài** — thường sau
+          // khoảng 1 phút: bài vẫn còn hàng chục phút mà bot coi như hết bài, hàng đợi báo
+          // "hết" và im luôn (đúng lỗi sếp báo). Nên: đứt giữa bài thì NỐI LẠI từ đúng chỗ
+          // đang phát, tối đa 3 lần; hết lượt mới bỏ bài.
+          let attempt = 0;
+          let finished = false;
+          while (!session.stopped && !finished) {
+            try {
+              if (attempt === 0) {
+                await this.#playTrack(session, track);
+              } else if (attempt < MAX_STREAM_REJOINS - 1) {
+                // Nối lại từ vị trí đã phát (mở luồng mới kèm mốc tua).
+                session.sourceFile = session.sourceFile ?? track.localPath ?? null;
+                await this.#startPlayback(session, track, this.#resumePoint);
+              } else {
+                // Đứt lần thứ 3: nguồn quá chập chờn ⇒ tải hẳn file rồi phát từ đĩa cho chắc,
+                // vẫn vào đúng chỗ đang phát.
+                track.forceDownload = true;
+                this.logger?.warning?.(
+                  `Nhạc: nguồn cắt luồng nhiều lần — tải hẳn file rồi phát tiếp từ ${formatDuration(
+                    this.#resumePoint,
+                  )}: "${track.title ?? ''}"`,
+                );
+                await this.#playTrack(session, track);
+                await this.#startPlayback(session, track, this.#resumePoint);
+              }
+            } catch (error) {
+              this.logger?.warning?.(`Nhạc: bỏ qua bài ${track.url} — ${error?.message ?? error}`);
+              await this.#emit('error', {
+                guildId: session.guildId,
+                textChannelId: track.textChannelId,
+                track,
+                message: translateMusicError(error?.message ?? String(error)),
+              });
+              await this.#cleanupFiles(session, track);
+              session.current = null;
+              finished = true;
+              break;
+            }
+
+            await this.#waitUntilFinished(session);
+
+            const position = this.position(session.guildId);
+            const duration = Number(track.duration) || 0;
+            const cutShort =
+              !session.paused && duration > 0 && position > 5 && position < duration - 10;
+            if (!cutShort || attempt >= MAX_STREAM_REJOINS || session.stopped) {
+              finished = true;
+              break;
+            }
+            attempt += 1;
+            this.#resumePoint = position;
+            const why = session.stream?.stderrTail?.() ?? '';
+            this.logger?.warning?.(
+              `Nhạc: luồng đứt ở ${formatDuration(position)} / ${formatDuration(duration)} — ` +
+                `nối lại từ chỗ đó (lần ${attempt}/${MAX_STREAM_REJOINS}): "${track.title ?? ''}"`,
+              (why ? ` · lỗi nguồn: ${why.split('\n').slice(-2).join(' | ')}` : ''),
+            );
+            session.stream?.kill?.();
+            session.stream = null;
           }
 
-          await this.#waitUntilFinished(session);
           session.stream?.kill?.();
           session.stream = null;
           await this.#cleanupFiles(session, track);
@@ -1033,6 +1085,8 @@ export class MusicPlayer {
     const startedAt = Date.now();
     // Dò 1 lần lấy CẢ thông tin bài + link CDN (thay vì 2 lần: info rồi link => chậm gấp đôi).
     const canStream =
+      // Luồng nguồn đứt quá nhiều lần => tải hẳn file rồi phát từ đĩa (không còn phụ thuộc CDN).
+      track.forceDownload !== true &&
       this.streamMaxSeconds > 0 &&
       STREAMING_SOURCES.has(track.source ?? 'tiktok') &&
       typeof this.media.resolveStreamSource === 'function' &&

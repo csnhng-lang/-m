@@ -732,6 +732,105 @@ describe('MusicPlayer — tự sang bài kế tiếp (không phải bấm Tạm 
   });
 });
 
+describe('MusicPlayer — luồng nguồn đứt giữa bài thì NỐI LẠI từ chỗ đang phát', () => {
+  /**
+   * Đúng lỗi sếp báo qua log: "đang phát trực tiếp … (59:23)" rồi 61 giây sau bot báo
+   * "đã phát hết hàng đợi" — nguồn (TikTok) cắt luồng sau ~1 phút, bot tưởng hết bài.
+   */
+  function cutPlayer({ duration = 600 } = {}) {
+    const played = [];
+    const starts = [];
+    const events = [];
+    const downloads = [];
+    const lib = fakeVoiceLib();
+    const playerState = { status: 'playing', playbackDuration: 0 };
+    lib.createAudioPlayer = () => ({
+      state: playerState,
+      on() {},
+      off() {},
+      play(resource) {
+        played.push(resource);
+        playerState.status = 'playing';
+        playerState.playbackDuration = 0;
+      },
+      stop() {
+        playerState.status = 'idle';
+      },
+      pause() {
+        playerState.status = 'paused';
+      },
+      unpause() {
+        playerState.status = 'playing';
+      },
+    });
+    const info = { id: '1', title: 'Nhạc Miền Tây Remix', duration, uploader: null, webpageUrl: 'x' };
+    const player = makePlayer({
+      config: { musicAdvancePollMs: 10 },
+      voiceLib: lib,
+      media: {
+        fetchInfo: async () => info,
+        resolveStreamSource: async () => ({ streamUrl: 'https://cdn.tiktok.com/a.mp4', info }),
+        openOpusStreamFromUrl: async (_ffmpeg, _url, options = {}) => {
+          starts.push(Number(options.startSeconds) || 0);
+          return { stream: { fake: 'net-opus', destroy: () => {} }, kill: () => {}, fromNetwork: true };
+        },
+        downloadAudio: async (_ytdlp, url) => {
+          downloads.push(url);
+          return '/tmp/fake-downloaded.mp4';
+        },
+        openOpusStream: (_ffmpeg, input, options = {}) => {
+          starts.push(Number(options.startSeconds) || 0);
+          return { stream: { fake: 'disk-opus', destroy: () => {} }, kill: () => {} };
+        },
+      },
+    });
+    player.notify = (type) => events.push(type);
+    return { player, played, starts, events, playerState, downloads };
+  }
+
+  const enqueue = (player) =>
+    player.enqueue({
+      guildId: GUILD,
+      guild: { voiceAdapterCreator: () => {} },
+      channelId: '999',
+      url: 'https://tiktok.com/@a/video/1',
+    });
+  const tick = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('nguồn cắt luồng ở giây 60 của bài 10 phút => tự nối lại từ giây 60, KHÔNG báo hết hàng đợi', async () => {
+    const { player, played, starts, events, playerState } = cutPlayer({ duration: 600 });
+    await enqueue(player);
+    await tick(120);
+    assert.deepEqual(starts, [0], 'lần đầu phát từ đầu');
+    assert.equal(played.length, 1);
+
+    // "Đứt" ở giây 60: player về idle, số giây đã phát dừng ở 60.
+    playerState.playbackDuration = 60_000;
+    playerState.status = 'idle';
+    await tick(200);
+
+    assert.equal(played.length, 2, 'phải nối lại luồng, không coi là hết bài');
+    assert.deepEqual(starts, [0, 60], 'nối lại ĐÚNG chỗ đang phát (giây 60)');
+    assert.ok(!events.includes('queueEnd'), 'không được báo hết hàng đợi');
+  });
+
+  it('đứt liên tục: nối lại vài lần rồi chuyển sang tải file, cuối cùng bỏ bài (không treo vô hạn)', async () => {
+    const { player, played, events, playerState, downloads } = cutPlayer({ duration: 600 });
+    await enqueue(player);
+    await tick(120);
+
+    for (let i = 0; i < 8; i += 1) {
+      playerState.playbackDuration = 60_000 + i * 1000;
+      playerState.status = 'idle';
+      await tick(120);
+    }
+
+    assert.ok(played.length <= 8, `số lần phát phải có hạn (thực tế ${played.length})`);
+    assert.ok(downloads.length >= 1, 'nguồn chập chờn => phải chuyển sang TẢI FILE để phát cho chắc');
+    assert.ok(events.includes('queueEnd'), 'sau khi hết lượt nối lại thì mới coi như hết');
+  });
+});
+
 describe('MusicPlayer — phát trực tiếp (không tải file)', () => {
   function streamingPlayer({ duration = 90, config = {}, calls = {}, streamThrows = false } = {}) {
     const voiceLib = fakeVoiceLib();

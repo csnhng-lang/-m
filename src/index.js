@@ -765,6 +765,7 @@ export class AccountBot {
         entry.lastMoveAt = now;
         entry.stalledTicks = 0;
         entry.resumeTried = false;
+        entry.skipTried = false;
       } else {
         entry.stalledTicks = (entry.stalledTicks || 0) + 1;
         const stuckMs = now - (entry.lastMoveAt ?? now);
@@ -776,11 +777,12 @@ export class AccountBot {
           );
           this.music.resume?.(guildId);
         }
-        if (stuckMs > 45000) {
+        // Chỉ bỏ MỘT lần cho mỗi lần kẹt: nhịp cập nhật có thể 3 giây, nếu không chặn thì bot
+        // gọi skip liên tục và phá luôn việc nối lại luồng / tải file của bài đang phát.
+        if (!entry.skipTried && stuckMs > 45000) {
+          entry.skipTried = true;
           this.logger.warning?.('Nhạc: trình phát kẹt quá lâu — bỏ bài này để hàng đợi chạy tiếp.');
           this.music.skip?.(guildId);
-          entry.stalledTicks = 0;
-          entry.lastMoveAt = now;
         }
       }
     }

@@ -353,8 +353,15 @@ export async function openOpusStreamFromUrl(
   body.pipe(child.stdin);
   body.on?.('error', () => {});
   child.stdin.on?.('error', () => {});
-  child.stderr?.resume?.();
   child.on?.('error', () => {});
+
+  // Giữ lại vài dòng lỗi CUỐI của ffmpeg — để khi luồng đứt giữa bài còn biết VÌ SAO
+  // (nguồn cắt kết nối? giải mã lỗi?), thay vì đoán mò.
+  let stderrTail = '';
+  child.stderr?.on?.('data', (chunk) => {
+    stderrTail = (stderrTail + String(chunk)).slice(-400);
+  });
+  child.stderr?.resume?.();
 
   const kill = () => {
     try {
@@ -369,7 +376,14 @@ export async function openOpusStreamFromUrl(
     }
   };
 
-  return { stream: child.stdout ?? null, process: child, kill, fromNetwork: true };
+  return {
+    stream: child.stdout ?? null,
+    process: child,
+    kill,
+    fromNetwork: true,
+    /** Vài dòng lỗi cuối của ffmpeg (dùng để chẩn đoán khi luồng đứt). */
+    stderrTail: () => stderrTail.trim(),
+  };
 }
 
 /**
